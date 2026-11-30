@@ -1,19 +1,19 @@
-# .GOV DNS Hosting
+# DNS Hosting
 
 ## Introduction
-DNS hosting allows managers of .gov domain to host its DNS with .GOV instead of an outside provider. Eventually .GOV hosting will be the default, with the option to host DNS elsewhere as needed. .GOV DNS Hosting is a white label for an external vendor (currently Cloudflare), and interfaces with the vendor through APIs.
+Our DNS hosting service allows domain managers to host their domain inside the .gov registrar instead of with an outside provider. Eventually our hosting option will be the default for new domains, though we'll retain the ability to delegate DNS elsewhere. This service is a "white label" over an external vendor's service (currently Cloudflare), and interfaces with the vendor through APIs.
 
 We make our API calls through [httpx](https://www.python-httpx.org/). We utilize [htmx](https://htmx.org/) and [Alpine.js](https://alpinejs.dev/) for DOM updates. This allows us to change the UI without refreshing the page to update content. See [ADR](../architecture/decisions/0031-adopt-htmx-and-alpine-for-dynamic-content.md) and [HTMX and Alpine](#htmx-and-alpine) for more context.
 
 ## Scope (last updated: 11-20-2026)
 
-See [Product Summary](https://docs.google.com/document/d/1iaaBi2iXKoVAPzEcRbXQbXwN1_v4Lf67Qz3C95nHLEw/edit?usp=sharing) for details
+See [Product Summary](https://github.com/cisagov/.gov-roadmap/issues/3#issue-3113755278) pdf for details
 
 ### Current
 MVP
-- Target users: newly registered .GOV domains managed by brand new users/organizations
+- Target users: newly registered .gov domains managed by new users and organizations
 - - Domains: must be under an organization and not yet in the registry
-- New domains can enroll in .GOV DNS Hosting but cannot switch to an external host (without outlier admin support)
+- New domains can enroll in DNS Hosting but cannot switch to an external host (without out-of-band admin support)
 - Enrollment is controlled on the admin side (not by the user)
 - Record types available:
   - A (IPv4)
@@ -27,8 +27,8 @@ MVP
 ### Future
 
 - DNSSEC enabling and disabling
-- .GOV DNS Hosting by default
-- User-enabled switching between .GOV DNS Hosting and external DNS Hosting
+- DNS hosting enabled by default for new users
+- User-enabled switching between our service and an external DNS host
 - Additional record types (NS, CAA, HTTPS, SRV, SVCB)
 - Account-level API tokens
 
@@ -47,11 +47,11 @@ DnsHostService calls operations of the vendor, such as CloudflareService. This a
 
 ### .gov name servers
 
-.GOV has custom names for our name servers which reflect words found in the United States Declaration of Independence. They are grouped into five name server sets, and each domain is assigned a set. (Ex: `equal.dns.gov`, `nature.dns.gov`, `respect.dns.gov`, `self-evident.dns.gov`, `truths.dns.gov`)
+We have has custom host names for our name servers which reflect words found in the United States Declaration of Independence. They are grouped into five name server sets, and each domain is assigned a set. (Ex: `equal.dns.gov`, `nature.dns.gov`, `respect.dns.gov`, `self-evident.dns.gov`, `truths.dns.gov`)
 
 ### Enrolling a domain
 
-For MVP, an analyst can go to the domain page in /admin and click a button to "enroll" a domain in DNS. The enrollment button only shows for domains in an organization in the `DNS needed` state.  In the background, an account gets created, a zone under that account is created, and name servers are assigned. Account creation happens at the vendor and the data is also saved in the registrar's database. Name servers are then registered through EPP to the registry and will appear in the .gov zone file. The domain's DNS is then active. DNS-enrolled domains show a user-facing status of "Active" in the application (rather than "Ready" when not enrolled). In /admin, the backend state is displayed, which is still "Ready".
+For MVP, an analyst can go to the domain page in /admin and click a button to "enroll" a domain in DNS hosting. The enrollment button only shows for domains in an organization (portfolio) in the `DNS needed` state.  In the background, an account gets created, a zone under that account is created, and name servers are assigned. Account creation happens at the vendor and the data is also saved in the registrar's database. Name servers are then assigned to the domain through EPP via the registry and will appear in the .gov zone file. The domain's DNS is then active. DNS-enrolled domains show a user-facing status of "Active" in the application (rather than "Ready" when not enrolled). In /admin, the backend state is displayed, which is still "Ready".
 
 ## Development
 
@@ -61,7 +61,8 @@ From `/admin`, ensure the waffle flag `dns_hosting` is ON.
 
  - In local development, we can mock the API calls using MockCloudflareService.
     We use the library `respx` for mocking `httpx` api calls and responses. Through an environment variable, we determine when to use a MockCloudflareService class which mocks the responses of the api calls.
-    To utilize the mocks
+
+#### To utilize the mocks
 
 -  Set the .env value:
 ```
@@ -86,7 +87,7 @@ To hit CF locally, you will need to set environment variables (see Sandbox secti
 ### Sandbox (and Test Tenant)
 By default, sandboxes utilize the Cloudflare .gov test tenant. (They _can_ use the MockCloudflareService if `DNS_MOCK_EXTERNAL_APIS=False`.)
 
-The following environment variables must be set in cloud.gov per sandbox's getgov-credentials to test DNS Hosting using Cloudflare:
+The following environment variables must be set in cloud.gov per sandbox's getgov-credentials to test DNS hosting using Cloudflare:
 
 ```
 DNS_TENANT_KEY = {test tenant key}
@@ -94,7 +95,7 @@ DNS_SERVICE_EMAIL = {testing email address}
 DNS_TENANT_ID = {id of the test tenant (as opposed to the prod tenant)}
 ```
 
-Name servers use the domain `domainops.gov`. Because name servers get registered to OT&E (the registry sandbox), the domains are never active nor are the name servers authoritative. Note that for new domains, the vendor zone will be deleted after 28 days if not activated, so they will get of sync with the database.
+Name servers use the domain `domainops.gov`. Because name servers get registered to OT&E (the registry sandbox), the domains are never active nor are the name servers authoritative. Note that for new domains, the vendor zone will be deleted after 28 days if not activated, so they will get out of sync with the database.
 
 See [Sandboxes and notes canvas](https://dhscisa.enterprise.slack.com/docs/T02QH7E1MHA/F060SBLVCSF) to see which sandboxes have the credentials set up.
 
@@ -104,10 +105,10 @@ The above variables are set specific to the .gov production tenant.
 Name servers use the domain `dns.gov`.
 
 ### Fixtures
-Locally (or more accurately when `DNS_MOCK_EXTERNAL_APIS=True`), when fixtures are loaded, about half of the domains created by the [domains fixture](../../src/registrar/fixtures/fixtures_domains.py) are enrolled in DNS Hosting. Five of those domains get at least one of each type of the in-scope records added. Fixtures do not enroll domains in DNS unless the api is mocked so that we don't create unnecessary clutter in the CF test tenant.
+Locally (or more accurately when `DNS_MOCK_EXTERNAL_APIS=True`), when fixtures are loaded, about half of the domains created by the [domains fixture](../../src/registrar/fixtures/fixtures_domains.py) are enrolled in DNS hosting. Five of those domains get at least one of each type of the in-scope records added. Fixtures do not enroll domains in DNS unless the api is mocked so that we don't create unnecessary clutter in the CF test tenant.
 
 ### Cloudflare
-Note that both the "test" tenant and the prod tenant are actual production environments on the Cloudflare side. So, a zone can't simultaneously be active in both the test tenant and the prod tenant.
+Note that the "test" tenant, like the prod tenant, is an actual, online, "production" environment on the Cloudflare side. It's not a synthesized environment like OT&E. So, a zone can't simultaneously be active in both the test tenant and the prod tenant.
 
 See [Cloudflare Notes (TBD)](TBD) for additional information
 
@@ -118,7 +119,7 @@ See [dns-error-handling.md](dns-error-handling.md)
 ### Validation
 Validations happen first on the form/model level. If a validation fails, the error is displayed in the form. If those validations pass, Cloudflare may catch something our application did not. In that case, CF will return an error, and we display a message based on the response from CF. This could be unforeseen errors, or errors that we intentionally left for CF to handle due to complexity. For example, a TXT record's content field has a combined max characters limit across records. In this case, we opt not to evaluate on the form/model level, and allow CF to evaluate the record data against other domain records and return the error if invalid.
 
-Regarding messaging, if the error is something the user can do something about, we leave the form open and let them know what the issue was, if known, and if it is not something they can do something about (ex. 500 error), we close the form and display a more generic "something went wrong message".
+Regarding messaging, if the error is something the user can do something about, we leave the form open and let them know what the issue was (if known). If it is not something they can do something about (e.g., 500 error), we close the form and display a more generic "something went wrong message".
 
 ### HTMX and Alpine
 We use Alpine for simple operations like open/close of a form that don't require hitting the backend. HTMX is used when there is an update or information is needed from the backend. For example, when we update one record, rather than refresh the entire page with a newly updated page template, we only return the part of the DOM that needs updating, which is the record's row in the records table.
