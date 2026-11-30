@@ -735,10 +735,14 @@ LOGIN_URL = "/openid/login"
 
 # We don't want the OIDC app to be login-required because then it can't handle
 # the initial login requests without erroring.
-LOGIN_REQUIRED_IGNORE_PATHS = [r"/openid/(.+)$",]
+LOGIN_REQUIRED_IGNORE_PATHS = [
+    r"/openid/(.+)$",
+]
 
 if PLAYWRIGHT_SEED_ENABLED:
-    LOGIN_REQUIRED_IGNORE_PATHS.append(r"/api/v1/dev/playwright-(seed|purge)/?$",)
+    LOGIN_REQUIRED_IGNORE_PATHS.append(
+        r"/api/v1/dev/playwright-(seed|purge)/?$",
+    )
 
 # where to go after logging out
 LOGOUT_REDIRECT_URL = "https://get.gov/"
