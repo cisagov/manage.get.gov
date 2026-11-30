@@ -25,7 +25,7 @@ from registrar.models import User, Portfolio, UserPortfolioPermission
 @require_GET
 def playwright_seed(request):
     """Returns key=value lines (eval-friendly) or JSON with ?format=json."""
-    if settings.IS_PRODUCTION:
+    if not settings.PLAYWRIGHT_SEED_ENABLED:
         raise Http404
 
     out = StringIO()
@@ -57,7 +57,7 @@ def playwright_purge(request):
 
     Safe to re-run — silent no-op if any of the rows are already gone.
     """
-    if settings.IS_PRODUCTION:
+    if not settings.PLAYWRIGHT_SEED_ENABLED:
         raise Http404
     user = User.objects.filter(username=TEST_USERNAME).first()
 

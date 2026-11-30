@@ -435,7 +435,7 @@ if settings.DEBUG and "debug_toolbar" in settings.INSTALLED_APPS and not setting
     ]
 
 # Dev-only Playwright seed/purge endpoints; never in prod.
-if not settings.IS_PRODUCTION:
+if settings.PLAYWRIGHT_SEED_ENABLED:
     from registrar.views.dev_playwright import playwright_purge, playwright_seed
 
     urlpatterns += [

@@ -65,6 +65,8 @@ services:
       - DNS_TENANT_NAME
       - DNS_TENANT_ID
       - DNS_MOCK_EXTERNAL_APIS
+      # Enable playwright tests
+      - PLAYWRIGHT_SEED_ENABLED=True
     stdin_open: true
     tty: true
     ports:

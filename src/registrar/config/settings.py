@@ -119,6 +119,17 @@ BASE_URL = env_base_url
 # Controls local-specific toggles
 IS_LOCAL = "localhost" in env_base_url
 
+# Dev-only Playwright session seeding (registrar/views/dev_playwright.py).
+# Needs an explicit opt-in AND a local debug environment; can never be on in cloud.gov.
+PLAYWRIGHT_SEED_ENABLED = (
+    env.bool("PLAYWRIGHT_SEED_ENABLED", default=False) and DEBUG and IS_LOCAL and not IS_PRODUCTION
+)
+LOGIN_REQUIRED_IGNORE_PATHS = [
+    r"/openid/(.+)$",
+]
+if PLAYWRIGHT_SEED_ENABLED:
+    LOGIN_REQUIRED_IGNORE_PATHS.append(r"/api/v1/dev/playwright-(seed|purge)/?$")
+
 # Applications are modular pieces of code.
 # They are provided by Django, by third-parties, or by yourself.
 # Installing them here makes them available for execution.
@@ -730,10 +741,7 @@ LOGIN_URL = "/openid/login"
 # We don't want the OIDC app to be login-required because then it can't handle
 # the initial login requests without erroring.
 LOGIN_REQUIRED_IGNORE_PATHS = [
-    r"/openid/(.+)$",
-    # Dev-only Playwright endpoints — must be reachable without a session.
-    # URLs are only registered when IS_PRODUCTION=False.
-    r"/api/v1/dev/playwright-(seed|purge)/?$",
+    r"/openid/(.+)$"
 ]
 
 # where to go after logging out
