@@ -11,7 +11,7 @@ See [Product Summary](https://github.com/cisagov/.gov-roadmap/issues/3#issue-311
 
 ### Current
 MVP
-- Target users: newly registered .gov domains managed by new users and organizations
+- Target users: Domain managers of newly registered .gov domains who are familiar with DNS
 - - Domains: must be under an organization and not yet in the registry
 - New domains can enroll in DNS Hosting but cannot switch to an external host (without out-of-band admin support)
 - Enrollment is controlled on the admin side (not by the user)
