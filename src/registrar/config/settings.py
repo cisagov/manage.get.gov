@@ -740,9 +740,7 @@ LOGIN_URL = "/openid/login"
 
 # We don't want the OIDC app to be login-required because then it can't handle
 # the initial login requests without erroring.
-LOGIN_REQUIRED_IGNORE_PATHS = [
-    r"/openid/(.+)$"
-]
+LOGIN_REQUIRED_IGNORE_PATHS = [r"/openid/(.+)$"]
 
 # where to go after logging out
 LOGOUT_REDIRECT_URL = "https://get.gov/"
