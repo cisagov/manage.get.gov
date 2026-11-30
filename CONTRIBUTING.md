@@ -10,10 +10,10 @@ The registrar has an active development team, backlog, and [public roadmap](http
 
 Contributions don't need to include code. Useful contributions include:
 
-* Reporting bugs  
-* Suggesting features or improvements  
-* Reporting accessibility or usability problems  
-* Improving documentation  
+* Reporting bugs
+* Suggesting features or improvements
+* Reporting accessibility or usability problems
+* Improving documentation
 * Contributing code (see notes below on [contributing code](#before-working-on-a-code-change))
 
 ### Bug reports
@@ -100,16 +100,16 @@ The human contributor is responsible for reviewing, validating, and submitting t
 
 If an AI coding agent creates or substantially modifies repository content, or performs Git or GitHub actions on your behalf, disclose its involvement in the commits and pull request.
 
-See `AGENTS.md` for attribution requirements and instructions that apply to AI coding agents working in this repository.
+See [AGENTS.md](AGENTS.md) for attribution requirements and instructions that apply to AI coding agents working in this repository.
 
 ## Reporting security and privacy vulnerabilities
 
 Do not disclose suspected security or privacy vulnerabilities in a public issue or pull request.
 
-Please review the .gov [vulnerability disclosure policy](https://get.gov/vulnerability-disclosure-policy/) and this repo’s security policy for more details about reporting suspected vulnerabilities.
+Please review the .gov [vulnerability disclosure policy](https://get.gov/vulnerability-disclosure-policy/) and this repo's [security policy](.github/SECURITY.md) for more details about reporting suspected vulnerabilities.
 
 ## License
 
 As a work of the United States government, this project is in the public domain within the United States. The project also waives copyright and related rights worldwide through the CC0 1.0 Universal public domain dedication.
 
-By contributing to this project, you agree that your contribution may be made available under these terms. See `LICENSE.md` for details.
+By contributing to this project, you agree that your contribution may be made available under these terms. See [LICENSE.md](LICENSE.md) for details.
