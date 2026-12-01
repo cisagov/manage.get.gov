@@ -29,15 +29,5 @@ class Migration(migrations.Migration):
             model_name="portfolioinvitation",
             name="expire_dt",
             field=models.DateTimeField(blank=True, null=True),
-        ),
-        migrations.AlterField(
-            model_name="userdomainrole",
-            name="expire_dt",
-            field=models.DateTimeField(blank=True, null=True),
-        ),
-        migrations.AlterField(
-            model_name="userportfoliopermission",
-            name="expire_dt",
-            field=models.DateTimeField(blank=True, null=True),
-        ),
+        )
     ]
