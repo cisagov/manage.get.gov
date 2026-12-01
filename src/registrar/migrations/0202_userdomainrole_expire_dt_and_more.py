@@ -29,5 +29,5 @@ class Migration(migrations.Migration):
             model_name="portfolioinvitation",
             name="expire_dt",
             field=models.DateTimeField(blank=True, null=True),
-        )
+        ),
     ]
