@@ -12,7 +12,7 @@ See [Product Summary](https://github.com/cisagov/.gov-roadmap/issues/3#issue-311
 ### Current
 MVP
 - Target users: Domain managers of newly registered .gov domains who are familiar with DNS
-- - Domains: must be under an organization and not yet in the registry
+- Domains: must be under an organization and not yet in the registry
 - New domains can enroll in DNS Hosting but cannot switch to an external host (without out-of-band admin support)
 - Enrollment is controlled on the admin side (not by the user)
 - Record types available:
@@ -47,7 +47,7 @@ DnsHostService calls operations of the vendor, such as CloudflareService. This a
 
 ### .gov name servers
 
-We have has custom host names for our name servers which reflect words found in the United States Declaration of Independence. They are grouped into five name server sets, and each domain is assigned a set. (Ex: `equal.dns.gov`, `nature.dns.gov`, `respect.dns.gov`, `self-evident.dns.gov`, `truths.dns.gov`)
+We have custom host names for our name servers which reflect words found in the Declaration of Independence. They are grouped into five name server sets, and each domain is assigned a set. (E.g., `equal.dns.gov`, `nature.dns.gov`, `respect.dns.gov`, `self-evident.dns.gov`, `truths.dns.gov`)
 
 ### Enrolling a domain
 
