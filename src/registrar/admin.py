@@ -2810,10 +2810,12 @@ class BaseInvitationAdmin(ListHeaderAdmin):
 
         return response
 
+
 class DomainInvitationForm(forms.ModelForm):
     class Meta:
         model = models.DomainInvitation
         fields = ["email", "domain", "status"]  # only show these
+
 
 class DomainInvitationAdmin(BaseInvitationAdmin):
     """Custom domain invitation admin class."""
