@@ -47,7 +47,7 @@ DnsHostService calls operations of the vendor, such as CloudflareService. This a
 
 ### .gov name servers
 
-We have custom host names for our name servers which reflect words found in the Declaration of Independence. They are grouped into five name server sets, and each domain is assigned a set. (E.g., `equal.dns.gov`, `nature.dns.gov`, `respect.dns.gov`, `self-evident.dns.gov`, `truths.dns.gov`)
+We have custom host names for our name servers which reflect words found in the Declaration of Independence. They are grouped into five name server sets, and each domain is assigned a set. (E.g., `equal.dns.gov`, `nature.dns.gov`, `respect.dns.gov`, `self-evident.dns.gov`, `truths.dns.gov`). Each zone is auto-assigned a set upon enrollment and registered behind the scenes to the .gov zone file. The assigned name servers can be viewed on the DNS records page.
 
 ### Enrolling a domain
 
