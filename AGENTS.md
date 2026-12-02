@@ -4,7 +4,7 @@ Instructions for AI coding agents working in the `manage.get.gov` repository.
 
 ## Before making changes
 
-Read and follow [CONTRIBUTING.md](http://CONTRIBUTING.md), the README, and [copilot-instructions.md](http://copilot-instructions.md) before making changes to this repository. Their requirements apply to work performed by coding agents.
+Read and follow [CONTRIBUTING.md](CONTRIBUTING.md), the [README](README.md), and [copilot-instructions.md](.github/copilot-instructions.md) before making changes to this repository. Their requirements apply to work performed by coding agents.
 
 You should also review any inline code documentation, documentation related to dependencies, and [architectural decision records](/architecture/decisions) (ADRs) relevant to the part of the repository you are changing.
 
