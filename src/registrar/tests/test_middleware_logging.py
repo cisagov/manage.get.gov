@@ -181,7 +181,15 @@ class PermissionDeniedLoggingTest(TestCase):
             raise exc
         except type(exc):
             exc_info = sys.exc_info()
-        return logging.LogRecord("django.request", logging.WARNING, __file__, 0, "msg", None, exc_info)
+        return logging.LogRecord(
+            name="django.request",
+            level=logging.WARNING,
+            pathname=__file__,
+            lineno=0,
+            msg="msg",
+            args=None,
+            exc_info=exc_info,
+        )
 
     def test_forbidden_request_logs_without_traceback(self):
         """A 403 from a view the user can't access is logged with no exc_info."""
