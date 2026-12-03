@@ -12,7 +12,7 @@ See [Product Summary](https://github.com/cisagov/.gov-roadmap/issues/3#issue-311
 ### Current
 MVP
 - Target users: Domain managers of newly registered .gov domains who are familiar with DNS
-- Domains: must be under an organization and not yet in the registry
+- Domains: must be part of a portfolio, and have no existing name servers
 - New domains can enroll in DNS Hosting but cannot switch to an external host (without out-of-band admin support)
 - Enrollment is controlled on the admin side (not by the user)
 - Record types available:
@@ -85,7 +85,7 @@ From `/admin`, ensure the waffle flag `dns_hosting` is ON.
 To hit CF locally, you will need to set environment variables (see Sandbox section below) in the .env file, which can be retrieved from a sandbox's credentials.
 
 ### Sandbox (and Test Tenant)
-By default, sandboxes utilize the Cloudflare .gov test tenant. (They _can_ use the MockCloudflareService if `DNS_MOCK_EXTERNAL_APIS=False`.)
+By default, sandboxes utilize the Cloudflare .gov test tenant. (They _can_ use the MockCloudflareService if `DNS_MOCK_EXTERNAL_APIS=True`.)
 
 The following environment variables must be set in cloud.gov per sandbox's getgov-credentials to test DNS hosting using Cloudflare:
 
