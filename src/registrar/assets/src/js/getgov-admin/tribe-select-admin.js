@@ -4,12 +4,16 @@ import { hideElement, showElement } from './helpers-admin.js';
 function setupAdminTribeSelection(form, tribeDropdown) {
     const recognitionRow = form.querySelector('.field-tribe_recognition');
     const organizationRow = form.querySelector('.field-organization_name');
-    if (!recognitionRow || !organizationRow) {
+    if (!organizationRow) {
         return;
     }
 
-    const recognitionLabel = recognitionRow.querySelector('label');
-    const recognitionDisplay = recognitionRow.querySelector('.readonly');
+    let recognitionLabel = null;
+    let recognitionDisplay = null;
+    if (recognitionRow) {
+        recognitionLabel = recognitionRow.querySelector('label');
+        recognitionDisplay = recognitionRow.querySelector('.readonly');
+    }
     const organizationInput = organizationRow.querySelector('input');
     const organizationDisplay = organizationRow.querySelector('.readonly');
     const organizationTypeDropdown = form.querySelector('#id_organization_type');
@@ -67,8 +71,12 @@ function setupAdminTribeSelection(form, tribeDropdown) {
             // Clear a removed tribe's name
             organizationName = '';
         }
-        recognitionLabel.textContent = recognitionLabelText;
-        recognitionDisplay.textContent = recognitionValue;
+        if (recognitionLabel) {
+            recognitionLabel.textContent = recognitionLabelText;
+        }
+        if (recognitionDisplay) {
+            recognitionDisplay.textContent = recognitionValue;
+        }
 
         let isTribalOrganization = true;
         if (organizationTypeDropdown) {
@@ -105,6 +113,7 @@ function setupAdminTribeSelection(form, tribeDropdown) {
                 originalOrganizationName = '';
             }
             tribeDropdown.value = '';
+            tribeDropdown.dispatchEvent(new Event('change'));
         }
         // Reset hidden dropdowns and Federally/State recognized row
         updateTribeFields();
@@ -131,9 +140,12 @@ function setupAdminTribeSelection(form, tribeDropdown) {
             }
             const combinedValue = `${container.dataset.tribeType}:${changedOption.value}`;
             const combinedOption = tribeDropdown.querySelector(`option[value="${combinedValue}"]`);
-            if (combinedOption && combinedOption.textContent !== changedOption.textContent) {
+            if (combinedOption) {
                 combinedOption.textContent = changedOption.textContent;
-                updateTribeFields();
+                // Refresh after an popup edit (pencil) is made to the tribe
+                if (event.target.tagName === 'OPTION' && tribeDropdown.value === combinedValue) {
+                    tribeDropdown.dispatchEvent(new Event('change'));
+                }
             }
         });
     }
@@ -142,7 +154,7 @@ function setupAdminTribeSelection(form, tribeDropdown) {
 //Entry point
 export function initAdminTribeSelection() {
     document.addEventListener('DOMContentLoaded', function() {
-        const form = document.getElementById('domainrequest_form');
+        const form = document.querySelector('#domainrequest_form, #portfolio_form');
         if (!form) {
             return;
         }

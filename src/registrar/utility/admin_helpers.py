@@ -121,6 +121,24 @@ def get_tribe_choices():
     return choices
 
 
+def set_tribe_related_widgets(model_admin, request, widget):
+    """Reuse the widgets for tribal pencil/eye controls. DomainRequestAdmin and PortfolioAdmin share this setup."""
+    widget.related_widgets = {}
+    tribe_fields = [
+        ("federal", "federal_tribe"),
+        ("state", "state_tribe"),
+    ]
+    for tribe_type, field_name in tribe_fields:
+        db_field = model_admin.model._meta.get_field(field_name)
+        # Permissions are checked in the following call (change/view)
+        related_field = model_admin.formfield_for_dbfield(db_field, request)
+        related_widget = related_field.widget
+        related_widget.can_add_related = False
+        related_widget.can_delete_related = False
+        related_widget.widget.attrs["class"] = "display-none"
+        widget.related_widgets[tribe_type] = related_widget
+
+
 def get_tribal_mailing_address(tribe):
     """Return a tribe's mailing address."""
     mailing_address = {

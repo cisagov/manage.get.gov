@@ -84,6 +84,7 @@ from registrar.utility.admin_helpers import (
     get_field_links_as_list,
     get_tribal_mailing_address,
     get_tribe_choices,
+    set_tribe_related_widgets,
 )
 from registrar.utility.constants import BranchChoices
 from registrar.utility.enums import DNSRecordTypes
@@ -1220,7 +1221,7 @@ class TribalDomainRequestAdminForm(DomainRequestAdminForm):
 class TribalPortfolioAdminForm(forms.ModelForm):
     """Used by is_embd_tribal waffle flag."""
 
-    tribe = forms.ChoiceField(label="Tribe name", required=False)
+    tribe = forms.ChoiceField(label="Tribe name", required=False, widget=AdminTribeSelect)
 
     class Meta:
         model = Portfolio
@@ -1237,11 +1238,7 @@ class TribalPortfolioAdminForm(forms.ModelForm):
             self.fields.pop("tribe", None)
         # If it exists, then lets initialize to the linked tribe
         if "tribe" in self.fields:
-            self.fields["tribe"].choices = get_tribe_choices()
-            if self.instance.federal_tribe_id:
-                self.initial["tribe"] = f"federal:{self.instance.federal_tribe_id}"
-            elif self.instance.state_tribe_id:
-                self.initial["tribe"] = f"state:{self.instance.state_tribe_id}"
+            self._initialize_tribe_field()
 
         # Check if we have a linked tribe, if not then we are in a non-tribal portfolio or legacy
         tribe = self._get_portfolio_tribe()
@@ -1267,6 +1264,18 @@ class TribalPortfolioAdminForm(forms.ModelForm):
             self._set_tribal_address_field("city", tribe.city)
             self._set_tribal_address_field("zipcode", tribe.zipcode)
             self._set_tribal_address_field("urbanization", tribe.urbanization)
+
+    def _initialize_tribe_field(self):
+        """Build the tribe selector that combines federal and state options"""
+        self.fields["tribe"].choices = get_tribe_choices()
+        self.fields["tribe"].widget.attrs["data-has-saved-tribe"] = "false"
+        # Set tribe value on the form if the portfolio already has one stored
+        if self.instance.federal_tribe_id:
+            self.initial["tribe"] = f"federal:{self.instance.federal_tribe_id}"
+            self.fields["tribe"].widget.attrs["data-has-saved-tribe"] = "true"
+        elif self.instance.state_tribe_id:
+            self.initial["tribe"] = f"state:{self.instance.state_tribe_id}"
+            self.fields["tribe"].widget.attrs["data-has-saved-tribe"] = "true"
 
     def _set_tribal_address_field(self, field_name, value):
         # Check that the field exists
@@ -4913,28 +4922,12 @@ class DomainRequestAdmin(ListHeaderAdmin, ImportExportRegistrarModelAdmin):
             # Keep the related widgets on this request's field rather than a shared declared field.
             tribe_field = copy.deepcopy(form.base_fields["tribe"])
             form.base_fields["tribe"] = tribe_field
-            self._set_tribe_related_widgets(request, tribe_field.widget)
+            set_tribe_related_widgets(self, request, tribe_field.widget)
 
         # Store attribute in the form for template access
         form.show_contact_as_plain_text = request.user.groups.filter(name="omb_analysts_group").exists()
 
         return form
-
-    def _set_tribe_related_widgets(self, request, widget):
-        """Reuse the normal foreign-key widgets for tribe edit/view controls."""
-        widget.related_widgets = {}
-        tribe_fields = [
-            ("federal", "federal_tribe"),
-            ("state", "state_tribe"),
-        ]
-        for tribe_type, field_name in tribe_fields:
-            db_field = self.model._meta.get_field(field_name)
-            related_field = self.formfield_for_dbfield(db_field, request)
-            related_widget = related_field.widget
-            related_widget.can_add_related = False
-            related_widget.can_delete_related = False
-            related_widget.widget.attrs["class"] = "display-none"
-            widget.related_widgets[tribe_type] = related_widget
 
 
 class TransitionDomainAdmin(ListHeaderAdmin):
@@ -6565,6 +6558,12 @@ class PortfolioAdmin(ListHeaderAdmin):
             kwargs["form"] = TribalPortfolioAdminForm
 
         form = super().get_form(request, obj, **kwargs)
+
+        # Copy the tribe field before configuring widgets based on permissions.
+        if "tribe" in form.base_fields:
+            tribe_field = copy.deepcopy(form.base_fields["tribe"])
+            form.base_fields["tribe"] = tribe_field
+            set_tribe_related_widgets(self, request, tribe_field.widget)
 
         # Store attribute in the form for template access
         self.is_omb_analyst = request.user.groups.filter(name="omb_analysts_group").exists()
