@@ -19,6 +19,8 @@ from registrar.models.utility.portfolio_helper import (
 )
 from .utility.time_stamped_model import TimeStampedModel
 from django.contrib.postgres.fields import ArrayField
+from django.utils import timezone
+from datetime import timedelta
 
 
 class UserPortfolioPermission(TimeStampedModel):
@@ -123,11 +125,12 @@ class UserPortfolioPermission(TimeStampedModel):
 
     revocation_reason = models.TextField(null=True, blank=True)
 
+    expire_dt = models.DateTimeField(null=True, blank=True, default=timezone.localdate() + timedelta(days=30))
+
     # End Invitation fields
     def save(self, *args, **kwargs):
         if self.email:
             self.email = self.email.lower()
-
         super().save(*args, **kwargs)
 
     def __str__(self):
@@ -346,3 +349,8 @@ class UserPortfolioPermission(TimeStampedModel):
 
         if user or email:
             cleanup_after_portfolio_member_deletion(portfolio=portfolio, email=email, user=user)
+
+    def is_expired(self) -> bool:
+        if self.expire_dt:
+            return timezone.localdate() > self.expire_dt
+        return False
