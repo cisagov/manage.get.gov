@@ -4,36 +4,33 @@
 
 ## Intro
 
-For DNS error handling we introduce typed exception classes paired with a centralized error-code-to-message mapping (`_error_mapping` in `src/registrar/utility/errors.py`). This replaces the hardcoded error strings scattered throughout the code today.
+For DNS error handling we introduced typed exception classes paired with a centralized error-code-to-message mapping (`_error_mapping` in `src/registrar/utility/errors.py`).
 
 **How to use it in the code:** When something goes wrong (Cloudflare is down, a zone doesn't exist, the network times out), raise a typed DnsHostingError subclass from the service layer. Python's exception propagation carries it up the call stack automatically — through `DnsHostService` (which does nothing with it) and into the view's `except DnsHostingError` block. The view then looks up the user-facing message in our error mapping and returns a standardized JSON response with the error code, message, and a request_id the user can share with support.
 
-> **Design decision (and what new callers need to know)**
->
-> **What we decided:** `CloudflareService` logs the failure once and raises a typed `DnsHostingError`. `DnsHostService` does nothing with it (no try/except). The view catches the typed error on purpose so it can handle the user-facing business logic — which message to show, which HTTP status to return, which template to render. The view does **not** log again.
->
-> **At the time of writing, only the DNS records form view calls these services.** When we add a new caller (another view, a background job, an admin action, anything) you **must** catch `DnsHostingError` and decide what to render for your caller.
->
-> **Why we chose this:**
->
-> - **One place owns the user-facing copy.** Product and Design approve the wording in [#4999](https://github.com/cisagov/manage.get.gov/issues/4999); engineering wires the approved strings into the mapping in [#4950](https://github.com/cisagov/manage.get.gov/issues/4950). The view looks up the message by code and renders it.
-> - **One log line per failure.** Today a single Cloudflare 400 produces *three* nearly-identical ERROR log lines (one in `CloudflareService`, one in `DnsHostService`, one in the view). After this work, the service logs once at the source and nothing duplicates it.
-> - **The service is the safety net.** Logging at the source guarantees the failure is captured no matter who calls the service e.g. a future view, a background job, a management command.
+### Design
+
+
+**Why we chose this:**
+
+- **One place owns the user-facing copy.**
+- **One log line per failure.**
+- **The service is the safety net.** Logging at the source guarantees the failure is captured no matter who calls the service e.g. a future view, a background job, a management command.
+
+**Only the DNS records form view calls these services.** When we add a new caller (another view, a background job, an admin action, anything) you **must** catch `DnsHostingError` and decide what to render for your caller.
 
 **What's in this doc:**
 
-- **Error Types** — the error codes we handle today, what triggers each, and how to look them up
+- **DnsHostingError** — the error codes we handle and what we standarize
 - **What Developers Do** — the 4 rules: raise specific errors, catch only in views, include context, test by code not by message
 - **Worked Example** — end-to-end flow of one failed DNS save to show the rules in action
 - **Network Timeouts & Retries** — why we timeout, how long we wait, and when we retry (write operations never retry; read operations do with backoff)
 - **Key Files** — where the error classes, services, views, and logging live
 
-**Maintaining this doc:**  This guide covers what's being built right now. Future phases will add deeper features that will result in this doc requiring an update (including changing the "last updated" date at the top of the doc).
-
 **How DNS errors are handled (summary):**
 
-- Typed exception classes for every DNS failure
-- A standardized JSON error response returned to the browser
+- Typed exception classes for every vendor API DNS failure
+- A standardized error response returned to the browser
 - Structured fields on every log line
 - A clear rule for where to raise and where to catch
 
@@ -41,53 +38,31 @@ Reference this when you're writing or debugging DNS-related code.
 
 ---
 
-## Error Types
+## DnsHostingError
 
 When Cloudflare says "no," here's what it means:
 
-| What went wrong | Error name | User sees |
-|---|---|---|
-| Resource doesn't exist | `DNS_NOT_FOUND` | An unexpected error occurred: Please try again. If the problem persists, contact us for assistance and share this ID <request id>.  |
-| Bad data | `DNS_VALIDATION_FAILED` | There’s something wrong with the DNS record information you provided. Please try again. If the problem persists, contact us for assistance. |
-| Too many requests | `DNS_RATE_LIMIT_EXCEEDED` | An unexpected error occurred: Please try again. If the problem persists, contact us for assistance and share this ID <request id>. |
-| Permission denied | `DNS_AUTH_FAILED` | An unexpected error occurred: Please try again. If the problem persists, contact us for assistance and share this ID <request id>. |
-| Network problem | `DNS_UPSTREAM_TIMEOUT` | An unexpected error occurred: Please try again. If the problem persists, contact us for assistance and share this ID <request id>.  |
-| Cloudflare down | `DNS_UPSTREAM_ERROR` | An unexpected error occurred: Please try again. If the problem persists, contact us for assistance and share this ID <request id>. |
-| Something unexpected | `DNS_UNKNOWN` | An unexpected error occurred: Please try again. If the problem persists, contact us for assistance and share this ID <request id>. |
+| What went wrong | Error type | Error name | User sees |
+|---|---|---|---|
+| Bad data | 400 | `DNS_VALIDATION_FAILED` | There’s something wrong with the DNS record information you provided. Please try again. If the problem persists, contact us for assistance. |
+| Resource doesn't exist | 404 | `DNS_NOT_FOUND` | Generic error (An unexpected error occurred: Please try again. If the problem persists, contact us for assistance and share this ID `<request id>`.)  |
+| Too many requests | 429 | `DNS_RATE_LIMIT_EXCEEDED` | Generic error |
+| Permission denied | 401 / 403 | `DNS_AUTH_FAILED` | Generic error |
+| Network problem | Timeout | `DNS_UPSTREAM_TIMEOUT` | Generic error  |
+| Cloudflare down | 500 | `DNS_UPSTREAM_ERROR` | Generic error |
+| Something unexpected | Unexpected | `DNS_UNKNOWN` | Generic error |
 
-**Quick rule:** 4xx codes are the user's problem (they can fix it). 5xx codes are our problem (Cloudflare or network).
+**General rule:**
+- 400 codes (Bad data) are the user's problem (they can fix it). Keep the form open (if applicable) and show error alert.
+- Other 4xx codes we as api users can fix, but the app user generally can't do anything about it. Close the form and show error alert.
+- 5xx codes are our problem (Cloudflare or network). Close the form and show error alert.
 
 ### Wire-code reference
 
-Use this when wiring up the exception in code or asserting on it in tests.
+Use the wire code when wiring up the exception in code or asserting on it in tests.
 
-| Wire code | Enum | Subclass | Upstream status | Severity |
-|---|---|---|---|---|
-| `DNS_NOT_FOUND` | `NOT_FOUND` | `DnsNotFoundError` | 404 | 4xx |
-| `DNS_VALIDATION_FAILED` | `VALIDATION_FAILED` | `DnsValidationError` | 400 | 4xx |
-| `DNS_RATE_LIMIT_EXCEEDED` | `RATE_LIMIT_EXCEEDED` | `DnsRateLimitError` | 429 | 4xx (retryable) |
-| `DNS_AUTH_FAILED` | `AUTH_FAILED` | `DnsAuthError` | 401 / 403 | 5xx-equivalent |
-| `DNS_UPSTREAM_TIMEOUT` | `UPSTREAM_TIMEOUT` | `DnsTransportError` | (none) | 5xx |
-| `DNS_UPSTREAM_ERROR` | `UPSTREAM_ERROR` | `DnsUpstreamError` | 5xx | 5xx |
-| `DNS_UNKNOWN` | `UNKNOWN` | `DnsHostingError` (base) | any | 5xx |
-
+### DnsHostingError attributes
 Every `DnsHostingError` carries: `code` (enum), `message` (from `_error_mapping`), `upstream_status` (int or None), `context` (dict of primitives). Subclasses are coarse categories. Carry finer distinctions in `code` and `context` rather than adding new subclasses.
-
-### Captured-errors catalog
-
-The reference for every DNS failure condition we know about today. Update when a new code is added.
-
-| Source | Trigger | Code | User surface | Log level |
-|---|---|---|---|---|
-| Cloudflare 404 on POST `/zones/.../dns_records` | Record not found (stale local DB, race, test fixture) | `DNS_NOT_FOUND` | Inline; TBD copy (see #4999) | warning |
-| Cloudflare 400 | Invalid record content | `DNS_VALIDATION_FAILED` | Inline field error (reuse Cloudflare's reason when safe) | warning |
-| Cloudflare 429 | Rate limit | `DNS_RATE_LIMIT_EXCEEDED` | Inline; TBD copy (see #4999) | warning |
-| Cloudflare 401 / 403 | Invalid auth token or scope | `DNS_AUTH_FAILED` | Generic "couldn't reach DNS provider" + `request_id` | error |
-| httpx `ConnectTimeout` / `ReadTimeout` / `WriteTimeout` | Network blip, Cloudflare slowdown | `DNS_UPSTREAM_TIMEOUT` | Generic + `request_id`, encourage retry | error |
-| httpx `ConnectError` / `NetworkError` / DNS failure | Loss of connectivity to Cloudflare | `DNS_UPSTREAM_TIMEOUT` (catch-all for transport) | Generic + `request_id` | error |
-| Cloudflare 5xx | Provider outage | `DNS_UPSTREAM_ERROR` | Generic + `request_id` | error |
-| Any other Cloudflare status | Unexpected | `DNS_UNKNOWN` | Generic + `request_id` | error |
-| Local model/form validation (existing, out of scope) | Invalid TTL, MX priority, CNAME conflict, bad DNS name | (uses `ValidationError`, not `DnsHostingError`) | Inline form field error | debug |
 
 ---
 
