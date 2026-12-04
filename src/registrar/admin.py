@@ -3089,7 +3089,6 @@ class DomainInvitationAdmin(BaseInvitationAdmin):
         which will be successful if a single User exists for that email; otherwise, will
         just continue to create the invitation.
         """
-        logger.info("TESTING HERE")
         if not change:
             domain = obj.domain
             domain_org = getattr(domain.domain_info, "portfolio", None)

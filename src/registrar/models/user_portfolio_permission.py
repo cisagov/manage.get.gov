@@ -131,7 +131,6 @@ class UserPortfolioPermission(TimeStampedModel):
     def save(self, *args, **kwargs):
         if self.email:
             self.email = self.email.lower()
-        self.expire_dt = timezone.localdate()
         super().save(*args, **kwargs)
 
     def __str__(self):
