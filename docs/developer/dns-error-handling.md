@@ -327,9 +327,9 @@ httpx.Timeout(connect=3, read=10, write=10, pool=5)
 
 ### Why timeouts matter
 
-**Today (no timeout):** a hung Cloudflare call can pin a gunicorn worker until the OS-level TCP keepalive gives up (minutes) or gunicorn kills the worker (30s, returns a 502).
+**Before:** a hung Cloudflare call can pin a gunicorn worker until the OS-level TCP keepalive gives up (minutes) or gunicorn kills the worker (30s, returns a 502).
 
-**After this ticket:** the worst case is capped.
+**Now:** the worst case is capped.
 
 - **Write calls (POST/PATCH/DELETE — the DNS save path):** no retry. Worst case = one attempt = ~13 seconds (`connect` + `read`).
 - **Read calls (GET/HEAD):** up to 2 attempts + 1 backoff pause ≈ ~27 seconds worst case. Sized to fit comfortably inside gunicorn's 30s worker timeout so we never hand a request over to the worker killer.
@@ -365,24 +365,6 @@ The policy is implemented in `src/registrar/services/dns_http_client.py`. `build
 ### Reproducing a hung response in dev
 
 With `DNS_MOCK_EXTERNAL_APIS` on, save a DNS record whose name starts with `timeout-` (e.g. `timeout-test`). `MockCloudflareService` raises a connect timeout for that prefix, which surfaces as a `DnsTransportError`. Use an `error-500` / `error-400` / `error-403` prefix to exercise the matching HTTP error responses.
-
----
-
-## User-Facing Error Messages
-
-Approved copy is owned by Product/Content under [#4999](https://github.com/cisagov/manage.get.gov/issues/4999).
-
-### When it's the user's fault (4xx — shown at page level, DNS record form stays open)
-
-> "There’s something wrong with the DNS record information you provided. Please try again. If the problem persists, <a class='usa-link' href='https://get.gov/contact/' target='_blank'>contact us</a> for assistance and share this ID <request_id>."
-
-OR
-
-A custom validation message based on specific violation if known (TBD)
-
-### When it's our fault (5xx — shown at page level, DNS record form closes)
-
-> "An unexpected error occurred: Please try again. If the problem persists, <a class='usa-link' href='https://get.gov/contact/' target='_blank'>contact us</a> for assistance."
 
 ---
 
