@@ -66,7 +66,7 @@ Every `DnsHostingError` carries: `code` (enum), `message` (from `_error_mapping`
 
 ---
 
-## How It Works
+## Error flow overview
 
 ```
 User clicks "Save"
@@ -78,7 +78,7 @@ Log it with a request_id (unique ID for this whole operation)
 Tell user what happened (friendly message + request_id)
 ```
 
-Every request gets a unique `request_id` from `RequestLoggingMiddleware` (#4924). The same ID flows into every log line for the request and into the error message returned to the browser, so a user-reported reference ID can be traced back to the exact server-side events.
+Every request gets a unique `request_id` from `RequestLoggingMiddleware` ([#4924](https://github.com/cisagov/manage.get.gov/issues/4924)). The same ID flows into every log line for the request and into the error message returned to the browser, so a user-reported reference ID can be traced back to the exact server-side events.
 
 ---
 
@@ -86,7 +86,7 @@ Every request gets a unique `request_id` from `RequestLoggingMiddleware` (#4924)
 
 ### 1. Raise Specific Errors
 
-When you already know which condition you're handling (zone missing, validation failed, etc.), raise the typed subclass directly:
+When you already know which condition you're handling (zone missing, validation failed, etc.), raise the typed subclass directly in the api-level service:
 
 ```python
 # Don't:
@@ -116,11 +116,11 @@ except DnsHostingError as exc:
     messages.error(request, exc.message)  # displays the desired error message to the client
 ```
 
-Services log and raise. Views catch and render. A DNS failure produces exactly one log line — at the service, where the error is born, with full Cloudflare context.
+**Services log and raise. Views catch and render.** A DNS failure produces exactly one log line — at the service, where the error is born, with full Cloudflare context.
 
 HTMX templates (views) render the right page-level message; `request_id` is what the user shares with support, what we will use to track the request.
 
-**What about exceptions that aren't `DnsHostingError`?** Don't add a fallback `except Exception` in the view as that will swallow actual bugs. Anything that isn't a `DnsHostingError` (a `DatabaseError`, a programming bug, anything unexpected) propagates up to Django's default 500 handling. The user sees the `500.html` page with the `request_id` shown (sub-ticket [#4928](https://github.com/cisagov/manage.get.gov/issues/4928)) and engineers find the full traceback in OpenSearch by that same ID. After [#4922](https://github.com/cisagov/manage.get.gov/issues/4922) ships, `APIError` is gone — the `DnsHostingError` hierarchy replaces it, so you won't see it listed alongside `DatabaseError` above.
+**What about exceptions that aren't `DnsHostingError`?** Don't add a fallback `except Exception` in the view as that will swallow actual bugs. Anything that isn't a `DnsHostingError` (a `DatabaseError`, a programming bug, anything unexpected) propagates up to Django's default 500 handling. The user sees the `500.html` page with the `request_id` shown (sub-ticket [#4928](https://github.com/cisagov/manage.get.gov/issues/4928)) and engineers find the full traceback in OpenSearch by that same ID.
 
 ### 3. Include Useful Context
 
@@ -139,7 +139,7 @@ self.assertEqual(exc.code, DnsHostingErrorCodes.NOT_FOUND)
 self.assertIn("We couldn't find", str(exc))
 ```
 
-Exceptions must also survive `pickle.dumps`/`pickle.loads` (the parallel test runner serializes them across processes):
+Exceptions must also survive `pickle.dumps`/`pickle.loads` (the parallel test runner serializes them across processes)Only simple values on the exception. str, int, dict-of-primitives. The parallel test runner pickles exceptions across processes; an httpx.Response object or a lambda in context breaks the pickle and the test run fails in confusing ways.
 
 ```python
 def test_my_error_is_picklable(self):
@@ -150,9 +150,9 @@ def test_my_error_is_picklable(self):
 
 ### Full example of the failure flow
 
-The four rules above in practice. End-to-end example of one failed DNS save once the typed-error work lands.
+The four rules above in practice. End-to-end example of one failed DNS save.
 
-**Layer 1 — `CloudflareService` raises a typed error** (sub-ticket [#4921](https://github.com/cisagov/manage.get.gov/issues/4921)).
+**Layer 1 — `CloudflareService` raises a typed error**
 
 When the service is mapping a raw `HTTPStatusError` from Cloudflare to a typed exception, the status-to-subclass mapping lives in a single `_STATUS_TO_ERROR` dict and one helper at module scope, reused by every Cloudflare function.
 
@@ -165,6 +165,7 @@ _STATUS_TO_ERROR = {
     403: (DnsAuthError,       DnsHostingErrorCodes.AUTH_FAILED),
     404: (DnsNotFoundError,   DnsHostingErrorCodes.NOT_FOUND),
     429: (DnsRateLimitError,  DnsHostingErrorCodes.RATE_LIMIT_EXCEEDED),
+    500: (DnsUpstreamError, DnsHostingErrorCodes.UPSTREAM_ERROR),
 }
 
 def _dns_call(self, **context):
@@ -241,10 +242,12 @@ Adding a new status code is a line in the `_STATUS_TO_ERROR` dict. The helper is
 
 The service logs **once** here, at the point of failure, with the raw Cloudflare context (`upstream_status`, `error_code`, `cf_ray`, `zone_id`, etc.). `logger.exception(...)` attaches the full Python traceback. The middleware's ContextVars (`request_id`, `user_email`, `ip_address`, `request_path`) are merged into the same log line by the `JsonFormatter`, so a single log entry has the Cloudflare-side context *and* the request-side context. Nothing downstream needs to log again.
 
-**Layer 2 — `DnsHostService` passes the typed exception through unchanged** (sub-ticket [#4922](https://github.com/cisagov/manage.get.gov/issues/4922)). The current try/except around the Cloudflare call is removed. Because Python propagates exceptions up the call stack automatically, removing the `try/except` is all it takes — the typed error from `CloudflareService` flows straight through `DnsHostService` and into the view.
+**Layer 2 — `DnsHostService` passes the typed exception through unchanged** (sub-ticket [#4922](https://github.com/cisagov/manage.get.gov/issues/4922)). The typed error from `CloudflareService` flows straight through `DnsHostService` and into the view.
 
 ```python
-# Before (today):
+# inside dns_host_service.py
+
+# Before:
 def create_dns_record(self, x_zone_id, form_record_data):
     try:
         vendor_record_data = self.dns_vendor_service.create_dns_record(x_zone_id, form_record_data)
@@ -253,7 +256,7 @@ def create_dns_record(self, x_zone_id, form_record_data):
         raise APIError(str(e)) from e   # ← duplicate log, type collapsed to string
     ...
 
-# After (post-#4922):
+# After (now):
 def create_dns_record(self, x_zone_id, form_record_data):
     # CloudflareService raises typed DnsHostingErrors; let them through.
     vendor_record_data = self.dns_vendor_service.create_dns_record(x_zone_id, form_record_data)
@@ -286,11 +289,11 @@ GET logs-app*/_mapping
 
 The path a DNS log line travels from our code to a searchable field in OpenSearch:
 
-1. **Service logs once.** `CloudflareService` (via the `_typed_dns_error` helper) calls `logger.exception(...)` at the point of failure with DNS-specific `extra={"upstream_status": ..., "error_code": ..., ...}` and raises the typed `DnsHostingError`.
+1. **The service logs once.** `CloudflareService` (via the `_typed_dns_error` helper) calls `logger.exception(...)` at the point of failure with DNS-specific `extra={"upstream_status": ..., "error_code": ..., ...}` and raises the typed `DnsHostingError`.
 
 2. **`JsonFormatter` emits one JSON document per log line** ([`src/registrar/config/settings.py`](../../src/registrar/config/settings.py)). Beyond Python's defaults (`timestamp`, `level`, `name`, `lineno`, `message`), every line carries:
     - **DNS fields** from `extra={}` — `upstream_status`, `error_code`, `cf_ray`, `zone_id`, `cf_error_code`, `cf_error_message`, etc.
-    - **Request context** from ContextVars — `user_email`, `ip_address`, `request_path`, `request_id`. `request_id` will be added via [#4924](https://github.com/cisagov/manage.get.gov/issues/4924). `user_email` / `ip_address` default to `"Anonymous"` / `"Unknown IP"` outside production.
+    - **Request context** from ContextVars — `user_email`, `ip_address`, `request_path`, `request_id`. `user_email` / `ip_address` default to `"Anonymous"` / `"Unknown IP"` outside production.
     - `exception` — full traceback, only when `logger.exception(...)` is used on the upstream.
 
 3. **Cloud.gov forwards stdout** into the `logs-app*` OpenSearch indices and wraps our JSON under a top-level `app` object. So `error_code` becomes `app.error_code`, `request_id` becomes `app.request_id`, etc. **OpenSearch queries need the `app.` prefix.**
@@ -304,18 +307,9 @@ The path a DNS log line travels from our code to a searchable field in OpenSearc
 
 ---
 
-## Exception Contract
-
-Two rules for `DnsHostingError` and its subclasses:
-
-1. **Only simple values on the exception.** `str`, `int`, dict-of-primitives. The parallel test runner pickles exceptions across processes; an `httpx.Response` object or a lambda in `context` breaks the pickle and the test run fails in confusing ways.
-2. **The code, not the string, is the source of truth.** `_error_mapping` in `errors.py` provides the default user-facing copy. Tests assert on `exc.code` rather than the message string.
-
----
-
 ## Network Timeouts & Retries
 
-This section describes the timeout and retry policy for the DNS httpx client — all values are in **seconds**. The work addresses a consideration from planning ticket [#4893](https://github.com/cisagov/manage.get.gov/issues/4893) ("Define a retry strategy for httpx calls — when to fail fast vs. when to retry"). Implementation is tracked in [#4923](https://github.com/cisagov/manage.get.gov/issues/4923); production verification in [#5000](https://github.com/cisagov/manage.get.gov/issues/5000).
+This section describes the timeout and retry policy for the DNS httpx client — all values are in **seconds**. when to fail fast vs. when to retry.
 
 ### Timeouts
 
