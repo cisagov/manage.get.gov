@@ -752,13 +752,18 @@ class TribalGovtLimitedStepsHelper(StepsHelper):
     isn't a step
     * The limited page isn't a wizard step per say, StepsHelper resolves "current"
     from the URL and falls back to the first step
-    * Bc nothing we set beforehand will "hold" so we insert this to pin it to 
-    tribal government so the heading and sidebar will resolve correctly 
+    * Bc nothing we set beforehand will "hold" so we insert this to pin it to
+    tribal government so the heading and sidebar will resolve correctly
     """
 
     @property
     def current(self):
         return Step.TRIBAL_GOVERNMENT
+
+    @current.setter
+    def current(self, step):
+        # Ignoring on purpose bc page is always set to tribal govt
+        pass
 
 
 class TribalGovernmentLimited(TribalGovernment):
