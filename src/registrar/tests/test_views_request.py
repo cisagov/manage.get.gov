@@ -21,6 +21,7 @@ from registrar.models import (
     FederalAgency,
     Portfolio,
     UserPortfolioPermission,
+    FederalTribe,
 )
 from registrar.views.domain_request import DomainRequestWizard, Step
 
@@ -28,8 +29,12 @@ from .common import less_console_noise
 from .test_views import TestWithUser
 from registrar.models.utility.portfolio_helper import UserPortfolioRoleChoices, UserPortfolioPermissionChoices
 import logging
+from waffle.testutils import override_flag
 
 logger = logging.getLogger(__name__)
+
+# Tribes that have an associated Portfolio are labelled with this prefix
+DELTA = "\u0394"
 
 
 class DomainRequestTests(TestWithUser, WebTest):
@@ -109,7 +114,7 @@ class DomainRequestTests(TestWithUser, WebTest):
         self.assertEqual(detail_page.status_code, 302)
         # You can access the 'Location' header to get the redirect URL
         redirect_url = detail_page.url
-        self.assertEqual(redirect_url, f"/request/{domain_request.id}/generic_org_type/")
+        self.assertEqual(redirect_url, f"/request/{domain_request.id}/organization_type/")
 
     @less_console_noise_decorator
     def test_domain_request_form_empty_submit(self):
@@ -194,13 +199,13 @@ class DomainRequestTests(TestWithUser, WebTest):
 
         # ---- TYPE PAGE  ----
         type_form = type_page.forms[0]
-        type_form["generic_org_type-generic_org_type"] = "interstate"
+        type_form["organization_type-organization_type"] = "interstate"
         # test next button and validate data
         self.app.set_cookie(settings.SESSION_COOKIE_NAME, session_id)
         type_result = type_form.submit()
         # should see results in db
         domain_request = DomainRequest.objects.get()  # there's only one
-        self.assertEqual(domain_request.generic_org_type, "interstate")
+        self.assertEqual(domain_request.organization_type, "interstate")
         # the post request should return a redirect to the next form in
         # the domain request page
         self.assertEqual(type_result.status_code, 302)
@@ -518,13 +523,13 @@ class DomainRequestTests(TestWithUser, WebTest):
 
         # ---- TYPE PAGE  ----
         type_form = type_page.forms[0]
-        type_form["generic_org_type-generic_org_type"] = "interstate"
+        type_form["organization_type-organization_type"] = "interstate"
         # test next button and validate data
         self.app.set_cookie(settings.SESSION_COOKIE_NAME, session_id)
         type_result = type_form.submit()
         # should see results in db
         domain_request = DomainRequest.objects.get()  # there's only one
-        self.assertEqual(domain_request.generic_org_type, "interstate")
+        self.assertEqual(domain_request.organization_type, "interstate")
         # the post request should return a redirect to the next form in
         # the domain request page
         self.assertEqual(type_result.status_code, 302)
@@ -746,7 +751,7 @@ class DomainRequestTests(TestWithUser, WebTest):
         # Before we go to the review page, let's remove some of the data from the request:
         domain_request = DomainRequest.objects.get()  # there's only one
 
-        domain_request.generic_org_type = None
+        domain_request.organization_type = None
         domain_request.save()
 
         # Refresh the Requirements page so snapshot matches the new updated_at
@@ -848,7 +853,7 @@ class DomainRequestTests(TestWithUser, WebTest):
         # the conditional step titles shouldn't appear initially
         self.assertNotContains(type_page, self.TITLES["organization_federal"])
         type_form = type_page.forms[0]
-        type_form["generic_org_type-generic_org_type"] = "federal"
+        type_form["organization_type-organization_type"] = "federal"
 
         # set the session ID before .submit()
         self.app.set_cookie(settings.SESSION_COOKIE_NAME, session_id)
@@ -863,7 +868,7 @@ class DomainRequestTests(TestWithUser, WebTest):
         self.app.set_cookie(settings.SESSION_COOKIE_NAME, session_id)
         federal_page = type_result.follow()
         self.assertContains(federal_page, self.TITLES["organization_federal"])
-        self.assertContains(federal_page, self.TITLES["generic_org_type"])
+        self.assertContains(federal_page, self.TITLES["organization_type"])
 
         # Validating messaging
         self.assertContains(federal_page, "You aren't authorized to continue")
@@ -901,7 +906,7 @@ class DomainRequestTests(TestWithUser, WebTest):
 
         # fill out the organization type section then submit
         type_form = type_page.forms[0]
-        type_form["generic_org_type-generic_org_type"] = "city"
+        type_form["organization_type-organization_type"] = "city"
         self.app.set_cookie(settings.SESSION_COOKIE_NAME, session_id)
         type_result = type_form.submit()
 
@@ -922,7 +927,7 @@ class DomainRequestTests(TestWithUser, WebTest):
 
         # Now click back to the organization type
         self.app.set_cookie(settings.SESSION_COOKIE_NAME, session_id)
-        new_page = contact_page.click(str(self.TITLES["generic_org_type"]), index=0)
+        new_page = contact_page.click(str(self.TITLES["organization_type"]), index=0)
         # Should be a link to the organization_contact page since it is now unlocked
         all_domain_requests = DomainRequest.objects.all()
         self.assertEqual(all_domain_requests.count(), 1)
@@ -953,7 +958,7 @@ class DomainRequestTests(TestWithUser, WebTest):
         session_id = self.app.cookies[settings.SESSION_COOKIE_NAME]
 
         type_form = type_page.forms[0]
-        type_form["generic_org_type-generic_org_type"] = DomainRequest.OrganizationChoices.INTERSTATE
+        type_form["organization_type-organization_type"] = DomainRequest.OrganizationChoices.INTERSTATE
         self.app.set_cookie(settings.SESSION_COOKIE_NAME, session_id)
         type_result = type_form.submit()
 
@@ -998,7 +1003,7 @@ class DomainRequestTests(TestWithUser, WebTest):
         session_id = self.app.cookies[settings.SESSION_COOKIE_NAME]
 
         type_form = type_page.forms[0]
-        type_form["generic_org_type-generic_org_type"] = DomainRequest.OrganizationChoices.SPECIAL_DISTRICT
+        type_form["organization_type-organization_type"] = DomainRequest.OrganizationChoices.SPECIAL_DISTRICT
         self.app.set_cookie(settings.SESSION_COOKIE_NAME, session_id)
         type_result = type_page.forms[0].submit()
         # follow first redirect
@@ -1035,7 +1040,7 @@ class DomainRequestTests(TestWithUser, WebTest):
         """On the Other Contacts page, the yes/no form gets initialized with YES selected if the
         domain request has other contacts"""
         # Domain Request has other contacts by default
-        domain_request = completed_domain_request(user=self.user, generic_org_type="city")
+        domain_request = completed_domain_request(user=self.user, organization_type="city")
         # prime the form by visiting /edit
         self.app.get(reverse("edit-domain-request", kwargs={"domain_request_pk": domain_request.pk}))
         # django-webtest does not handle cookie-based sessions well because it keeps
@@ -1060,7 +1065,7 @@ class DomainRequestTests(TestWithUser, WebTest):
         anything_else"""
 
         domain_request = completed_domain_request(
-            user=self.user, has_anything_else=True, has_cisa_representative=True, generic_org_type="city"
+            user=self.user, has_anything_else=True, has_cisa_representative=True, organization_type="city"
         )
         domain_request.anything_else = "1234"
         domain_request.save()
@@ -1094,7 +1099,7 @@ class DomainRequestTests(TestWithUser, WebTest):
         """On the Other Contacts page, the yes/no form gets initialized with NO selected if the
         domain request has no other contacts"""
         # Domain request has other contacts by default
-        domain_request = completed_domain_request(user=self.user, has_other_contacts=False, generic_org_type="city")
+        domain_request = completed_domain_request(user=self.user, has_other_contacts=False, organization_type="city")
         domain_request.no_other_contacts_rationale = "Hello!"
         domain_request.save()
         # prime the form by visiting /edit
@@ -1123,7 +1128,7 @@ class DomainRequestTests(TestWithUser, WebTest):
             user=self.user,
             has_anything_else=False,
             has_cisa_representative=False,
-            generic_org_type="city",
+            organization_type="city",
         )
 
         # Unlike the other contacts form, the no button is tracked with these boolean fields.
@@ -1159,7 +1164,7 @@ class DomainRequestTests(TestWithUser, WebTest):
     def test_submitting_additional_details_deletes_cisa_representative_and_anything_else(self):
         """When a user submits the Additional Details form with no selected for all fields,
         the domain request's data gets wiped when submitted"""
-        domain_request = completed_domain_request(name="nocisareps.gov", user=self.user, generic_org_type="city")
+        domain_request = completed_domain_request(name="nocisareps.gov", user=self.user, organization_type="city")
         domain_request.cisa_representative_first_name = "cisa-firstname1"
         domain_request.cisa_representative_last_name = "cisa-lastname1"
         domain_request.cisa_representative_email = "fake@faketown.gov"
@@ -1228,7 +1233,7 @@ class DomainRequestTests(TestWithUser, WebTest):
             user=self.user,
             has_anything_else=False,
             has_cisa_representative=False,
-            generic_org_type="city",
+            organization_type="city",
         )
 
         # Make sure we have the data we need for the test
@@ -1287,7 +1292,7 @@ class DomainRequestTests(TestWithUser, WebTest):
             user=self.user,
             has_anything_else=False,
             has_cisa_representative=False,
-            generic_org_type="city",
+            organization_type="city",
         )
 
         # prime the form by visiting /edit
@@ -1322,7 +1327,7 @@ class DomainRequestTests(TestWithUser, WebTest):
     def test_if_anything_else_yes_no_form_is_yes_then_field_is_required(self):
         """Applicants with a anything else must provide a value"""
         domain_request = completed_domain_request(
-            name="cisareps.gov", user=self.user, has_anything_else=False, generic_org_type="city"
+            name="cisareps.gov", user=self.user, has_anything_else=False, organization_type="city"
         )
 
         # prime the form by visiting /edit
@@ -1362,7 +1367,7 @@ class DomainRequestTests(TestWithUser, WebTest):
             user=self.user,
             has_anything_else=False,
             has_cisa_representative=False,
-            generic_org_type="city",
+            organization_type="city",
         )
 
         self.assertEqual(domain_request.has_anything_else_text, None)
@@ -1405,7 +1410,7 @@ class DomainRequestTests(TestWithUser, WebTest):
         domain_request = completed_domain_request(
             user=self.user,
             has_other_contacts=False,
-            generic_org_type="city",
+            organization_type="city",
         )
         domain_request.no_other_contacts_rationale = "Hello!"
         domain_request.save()
@@ -1458,7 +1463,7 @@ class DomainRequestTests(TestWithUser, WebTest):
         other contacts get deleted for other contacts that exist and are not joined to other objects
         """
         # Domain request has other contacts by default
-        domain_request = completed_domain_request(user=self.user, generic_org_type="city")
+        domain_request = completed_domain_request(user=self.user, organization_type="city")
         # prime the form by visiting /edit
         self.app.get(reverse("edit-domain-request", kwargs={"domain_request_pk": domain_request.pk}))
         # django-webtest does not handle cookie-based sessions well because it keeps
@@ -1526,7 +1531,7 @@ class DomainRequestTests(TestWithUser, WebTest):
             phone="(555) 555 5557",
         )
         domain_request, _ = DomainRequest.objects.get_or_create(
-            generic_org_type="city",
+            organization_type="city",
             purpose="Purpose of the site",
             anything_else="No",
             is_policy_acknowledged=True,
@@ -1663,7 +1668,7 @@ class DomainRequestTests(TestWithUser, WebTest):
             phone="(201) 555 5557",
         )
         domain_request, _ = DomainRequest.objects.get_or_create(
-            generic_org_type="city",
+            organization_type="city",
             purpose="Purpose of the site",
             anything_else="No",
             is_policy_acknowledged=True,
@@ -1738,7 +1743,7 @@ class DomainRequestTests(TestWithUser, WebTest):
             phone="(201) 555 5557",
         )
         domain_request, _ = DomainRequest.objects.get_or_create(
-            generic_org_type="city",
+            organization_type="city",
             purpose="Purpose of the site",
             anything_else="No",
             is_policy_acknowledged=True,
@@ -1816,7 +1821,7 @@ class DomainRequestTests(TestWithUser, WebTest):
             phone="(201) 555 5557",
         )
         domain_request, _ = DomainRequest.objects.get_or_create(
-            generic_org_type="city",
+            organization_type="city",
             purpose="Purpose of the site",
             anything_else="No",
             is_policy_acknowledged=True,
@@ -1893,7 +1898,7 @@ class DomainRequestTests(TestWithUser, WebTest):
             phone="(201) 555 5557",
         )
         domain_request, _ = DomainRequest.objects.get_or_create(
-            generic_org_type="city",
+            organization_type="city",
             purpose="Purpose of the site",
             anything_else="No",
             is_policy_acknowledged=True,
@@ -1969,7 +1974,7 @@ class DomainRequestTests(TestWithUser, WebTest):
             phone="(201) 555 5556",
         )
         domain_request, _ = DomainRequest.objects.get_or_create(
-            generic_org_type="city",
+            organization_type="city",
             purpose="Purpose of the site",
             anything_else="No",
             is_policy_acknowledged=True,
@@ -2042,7 +2047,7 @@ class DomainRequestTests(TestWithUser, WebTest):
             phone="(201) 555 5555",
         )
         domain_request, _ = DomainRequest.objects.get_or_create(
-            generic_org_type="city",
+            organization_type="city",
             purpose="Purpose of the site",
             anything_else="No",
             is_policy_acknowledged=True,
@@ -2110,7 +2115,7 @@ class DomainRequestTests(TestWithUser, WebTest):
             phone="(201) 555 5555",
         )
         domain_request, _ = DomainRequest.objects.get_or_create(
-            generic_org_type="city",
+            organization_type="city",
             purpose="Purpose of the site",
             anything_else="No",
             is_policy_acknowledged=True,
@@ -2174,7 +2179,7 @@ class DomainRequestTests(TestWithUser, WebTest):
 
         # Populate the database with a domain request
         domain_request, _ = DomainRequest.objects.get_or_create(
-            generic_org_type="city",
+            organization_type="city",
             purpose="Purpose of the site",
             anything_else="No",
             is_policy_acknowledged=True,
@@ -2237,7 +2242,7 @@ class DomainRequestTests(TestWithUser, WebTest):
         session_id = self.app.cookies[settings.SESSION_COOKIE_NAME]
 
         type_form = type_page.forms[0]
-        type_form["generic_org_type-generic_org_type"] = DomainRequest.OrganizationChoices.INTERSTATE
+        type_form["organization_type-organization_type"] = DomainRequest.OrganizationChoices.INTERSTATE
         self.app.set_cookie(settings.SESSION_COOKIE_NAME, session_id)
         type_result = type_form.submit()
         # follow first redirect
@@ -2266,7 +2271,7 @@ class DomainRequestTests(TestWithUser, WebTest):
         session_id = self.app.cookies[settings.SESSION_COOKIE_NAME]
 
         type_form = type_page.forms[0]
-        type_form["generic_org_type-generic_org_type"] = DomainRequest.OrganizationChoices.TRIBAL
+        type_form["organization_type-organization_type"] = DomainRequest.OrganizationChoices.TRIBAL
         self.app.set_cookie(settings.SESSION_COOKIE_NAME, session_id)
         type_result = type_form.submit()
         # the tribal government page comes immediately afterwards
@@ -2277,6 +2282,131 @@ class DomainRequestTests(TestWithUser, WebTest):
 
         # and the step is on the sidebar list.
         self.assertContains(tribal_government_page, self.TITLES[Step.TRIBAL_GOVERNMENT])
+
+    @override_flag("is_embd_tribal", active=True)
+    @less_console_noise_decorator
+    def test_dr_tribal_government_page_screenreader_delta(self):
+        """
+        Verifies that screen reader reads out the delta
+        """
+        domain_request = completed_domain_request(
+            user=self.user,
+            organization_type=DomainRequest.OrganizationChoices.TRIBAL,
+        )
+        page = self.app.get(
+            reverse("domain-request:tribal_government", kwargs={"domain_request_pk": domain_request.pk})
+        )
+
+        self.assertContains(page, "usa-sr-only")
+        self.assertContains(page, "greek letter delta")
+
+    @override_flag("is_embd_tribal", active=True)
+    @less_console_noise_decorator
+    def test_tribal_government_accordion_display(self):
+        """
+        Tests that the accordion works and has the right text
+        """
+        domain_request = completed_domain_request(
+            user=self.user,
+            organization_type=DomainRequest.OrganizationChoices.TRIBAL,
+        )
+        page = self.app.get(
+            reverse("domain-request:tribal_government", kwargs={"domain_request_pk": domain_request.pk})
+        )
+
+        self.assertContains(page, "Why can't I submit a request for some organizations?")
+        self.assertContains(
+            page, "Requests for some organizations are limited because they already have a .gov domain."
+        )
+
+    @override_flag("is_embd_tribal", active=True)
+    @less_console_noise_decorator
+    def test_tribal_government_tribe_w_portfolio_delta_and_warning(self):
+        """
+        A tribe that alr has a Portfolio (designated with a greek delta) triggers a warning
+        Test to make sure that warning displays when there is a delta'd tribe selected
+        """
+        tribe = FederalTribe.objects.create(tribe_full_name="Mmmmm Nation")
+        Portfolio.objects.create(
+            requester=self.user,
+            organization_type=DomainRequest.OrganizationChoices.TRIBAL,
+            federal_tribe=tribe,
+        )
+
+        domain_request = completed_domain_request(
+            user=self.user,
+            organization_type=DomainRequest.OrganizationChoices.TRIBAL,
+        )
+        page = self.app.get(
+            reverse("domain-request:tribal_government", kwargs={"domain_request_pk": domain_request.pk})
+        )
+
+        self.assertContains(page, f"{DELTA} Mmmmm Nation")
+        self.assertContains(page, "Requests for this organization aren't accepted through this form.")
+
+    @override_flag("is_embd_tribal", active=True)
+    @less_console_noise_decorator
+    def test_tribal_government_warning_always_hidden_unless_delta_portfolio(self):
+        """
+        A tribe that alr has a Portfolio (designated with a greek delta) triggers a warning
+        Test to make sure that warning does NOT display when there is a non delta tribe is selected
+        """
+        tribe = FederalTribe.objects.create(tribe_full_name="Mmmmm Nation")
+        Portfolio.objects.create(
+            requester=self.user,
+            organization_type=DomainRequest.OrganizationChoices.TRIBAL,
+            federal_tribe=tribe,
+        )
+
+        domain_request = completed_domain_request(
+            user=self.user,
+            organization_type=DomainRequest.OrganizationChoices.TRIBAL,
+        )
+        page = self.app.get(
+            reverse("domain-request:tribal_government", kwargs={"domain_request_pk": domain_request.pk})
+        )
+
+        # Even with a delta tribe in the list, the banner loads hidden
+        self.assertRegex(
+            page.text,
+            r'id="tribe-portfolio-warning"[^>]*class="[^"]*display-none',
+        )
+
+    @override_flag("is_embd_tribal", active=True)
+    @less_console_noise_decorator
+    def test_tribal_government_page_display_dropdown(self):
+        """
+        FLAG ON: Making sure dropdown and all renders
+        """
+        domain_request = completed_domain_request(
+            user=self.user,
+            organization_type=DomainRequest.OrganizationChoices.TRIBAL,
+        )
+        page = self.app.get(
+            reverse("domain-request:tribal_government", kwargs={"domain_request_pk": domain_request.pk})
+        )
+
+        self.assertContains(page, 'id="tribe-select-wrapper"')
+        self.assertContains(page, 'id="federal-tribe-field"')
+        self.assertContains(page, 'id="state-tribe-field"')
+
+    @override_flag("is_embd_tribal", active=False)
+    @less_console_noise_decorator
+    def test_tribal_government_page_flag_off_keeps_the_old_page(self):
+        """
+        FLAG OFF: Making sure legacy displays render
+        """
+        domain_request = completed_domain_request(
+            user=self.user,
+            organization_type=DomainRequest.OrganizationChoices.TRIBAL,
+        )
+        page = self.app.get(
+            reverse("domain-request:tribal_government", kwargs={"domain_request_pk": domain_request.pk})
+        )
+
+        self.assertContains(page, "What is the name of the tribe you represent?")
+        self.assertNotContains(page, 'id="tribe-select-wrapper"')
+        self.assertNotContains(page, 'id="tribe-portfolio-warning"')
 
     @less_console_noise_decorator
     def test_domain_request_so_dynamic_text(self):
@@ -2298,7 +2428,7 @@ class DomainRequestTests(TestWithUser, WebTest):
 
         # ---- TYPE PAGE  ----
         type_form = type_page.forms[0]
-        type_form["generic_org_type-generic_org_type"] = "interstate"
+        type_form["organization_type-organization_type"] = "interstate"
 
         # test next button
         self.app.set_cookie(settings.SESSION_COOKIE_NAME, session_id)
@@ -2336,10 +2466,10 @@ class DomainRequestTests(TestWithUser, WebTest):
 
         # Go back to organization type page and change type
         self.app.set_cookie(settings.SESSION_COOKIE_NAME, session_id)
-        type_page = so_page.click(str(self.TITLES["generic_org_type"]), index=0)
+        type_page = so_page.click(str(self.TITLES["organization_type"]), index=0)
         type_form = type_page.forms[0]  # IMPORTANT re-acquire a fresh form (new hidden version token)
         self.app.set_cookie(settings.SESSION_COOKIE_NAME, session_id)
-        type_form["generic_org_type-generic_org_type"] = "city"
+        type_form["organization_type-organization_type"] = "city"
         type_result = type_form.submit()
         self.app.set_cookie(settings.SESSION_COOKIE_NAME, session_id)
 
@@ -2381,7 +2511,7 @@ class DomainRequestTests(TestWithUser, WebTest):
 
         # ---- TYPE PAGE  ----
         type_form = type_page.forms[0]
-        type_form["generic_org_type-generic_org_type"] = "interstate"
+        type_form["organization_type-organization_type"] = "interstate"
 
         # test next button
         self.app.set_cookie(settings.SESSION_COOKIE_NAME, session_id)
@@ -2444,10 +2574,10 @@ class DomainRequestTests(TestWithUser, WebTest):
         self.assertContains(dotgov_page, "Naming requirements for interstate organizations")
 
         # Go back to organization type page and change type
-        type_page = dotgov_page.click(str(self.TITLES["generic_org_type"]), index=0)
+        type_page = dotgov_page.click(str(self.TITLES["organization_type"]), index=0)
         type_form = type_page.forms[0]  # IMPORTANT re-acquire a fresh form (new hidden version token)
         self.app.set_cookie(settings.SESSION_COOKIE_NAME, session_id)
-        type_form["generic_org_type-generic_org_type"] = "city"
+        type_form["organization_type-organization_type"] = "city"
         type_result = type_form.submit()
         self.app.set_cookie(settings.SESSION_COOKIE_NAME, session_id)
 
@@ -2723,7 +2853,7 @@ class DomainRequestTests(TestWithUser, WebTest):
             phone="(555) 555 5557",
         )
         domain_request, _ = DomainRequest.objects.get_or_create(
-            generic_org_type="city",
+            organization_type="city",
             purpose="Purpose of the site",
             anything_else="No",
             is_policy_acknowledged=True,
@@ -2750,10 +2880,10 @@ class DomainRequestTests(TestWithUser, WebTest):
         # -- the best that can/should be done here is to ensure the correct values
         # are being passed to the templating engine
 
-        url = reverse("domain-request:generic_org_type")
+        url = reverse("domain-request:organization_type")
         response = self.client.get(url, follow=True)
         self.assertContains(response, "<input>")
-        # choices = response.context['wizard']['form']['generic_org_type'].subwidgets
+        # choices = response.context['wizard']['form']['organization_type'].subwidgets
         # radio = [ x for x in choices if x.data["value"] == "federal" ][0]
         # checked = radio.data["selected"]
         # self.assertTrue(checked)
@@ -3172,7 +3302,7 @@ class TestDomainRequestWizard(TestWithUser, WebTest):
         """Test when all fields in the domain request are filled."""
 
         domain_request = completed_domain_request(
-            status=DomainRequest.DomainRequestStatus.STARTED, user=self.user, generic_org_type="city"
+            status=DomainRequest.DomainRequestStatus.STARTED, user=self.user, organization_type="city"
         )
         domain_request.anything_else = False
         domain_request.has_anything_else_text = False
@@ -3394,17 +3524,17 @@ class TestDomainRequestWizard(TestWithUser, WebTest):
         # DO NOT add a portfolio (this test applies to legacy domain requests only)
 
         # Visit the org type page and change to City
-        org_type_page = self.app.get(f"/request/{domain_request.id}/generic_org_type/")
+        org_type_page = self.app.get(f"/request/{domain_request.id}/organization_type/")
         session_id = self.app.cookies[settings.SESSION_COOKIE_NAME]
         self.app.set_cookie(settings.SESSION_COOKIE_NAME, session_id)
 
         form = org_type_page.forms[0]
-        form["generic_org_type-generic_org_type"] = DomainRequest.OrganizationChoices.CITY
+        form["organization_type-organization_type"] = DomainRequest.OrganizationChoices.CITY
         form.submit()
 
         # Refresh from DB and verify federal_type was cleared
         domain_request.refresh_from_db()
-        self.assertEqual(domain_request.generic_org_type, DomainRequest.OrganizationChoices.CITY)
+        self.assertEqual(domain_request.organization_type, DomainRequest.OrganizationChoices.CITY)
         self.assertIsNone(domain_request.federal_type)
 
         # Clean up
@@ -3425,20 +3555,22 @@ class TestDomainRequestWizard(TestWithUser, WebTest):
         # DO NOT add a portfolio (this test applies to legacy domain requests only)
 
         # Visit the org type page and change to City
-        org_type_page = self.app.get(f"/request/{domain_request.id}/generic_org_type/")
+        org_type_page = self.app.get(f"/request/{domain_request.id}/organization_type/")
         session_id = self.app.cookies[settings.SESSION_COOKIE_NAME]
         self.app.set_cookie(settings.SESSION_COOKIE_NAME, session_id)
 
         form = org_type_page.forms[0]
-        form["generic_org_type-generic_org_type"] = DomainRequest.OrganizationChoices.CITY
+        form["organization_type-organization_type"] = DomainRequest.OrganizationChoices.CITY
         form.submit()
 
         # Refresh from DB and verify tribal fields were cleared
         domain_request.refresh_from_db()
-        self.assertEqual(domain_request.generic_org_type, DomainRequest.OrganizationChoices.CITY)
+        self.assertEqual(domain_request.organization_type, DomainRequest.OrganizationChoices.CITY)
         self.assertIsNone(domain_request.tribe_name)
         self.assertIsNone(domain_request.federally_recognized_tribe)
         self.assertIsNone(domain_request.state_recognized_tribe)
+        self.assertIsNone(domain_request.state_tribe)
+        self.assertIsNone(domain_request.federal_tribe)
 
         # Clean up
         domain_request.delete()
@@ -3454,17 +3586,17 @@ class TestDomainRequestWizard(TestWithUser, WebTest):
         # DO NOT add a portfolio (this test applies to legacy domain requests only)
 
         # Visit the org type page and change to Federal
-        org_type_page = self.app.get(f"/request/{domain_request.id}/generic_org_type/")
+        org_type_page = self.app.get(f"/request/{domain_request.id}/organization_type/")
         session_id = self.app.cookies[settings.SESSION_COOKIE_NAME]
         self.app.set_cookie(settings.SESSION_COOKIE_NAME, session_id)
 
         form = org_type_page.forms[0]
-        form["generic_org_type-generic_org_type"] = DomainRequest.OrganizationChoices.FEDERAL
+        form["organization_type-organization_type"] = DomainRequest.OrganizationChoices.FEDERAL
         form.submit()
 
         # Refresh from DB
         domain_request.refresh_from_db()
-        self.assertEqual(domain_request.generic_org_type, DomainRequest.OrganizationChoices.FEDERAL)
+        self.assertEqual(domain_request.organization_type, DomainRequest.OrganizationChoices.FEDERAL)
 
         # Clean up
         domain_request.delete()
@@ -3482,17 +3614,17 @@ class TestDomainRequestWizard(TestWithUser, WebTest):
         # DO NOT add a portfolio (this test applies to legacy domain requests only)
 
         # Visit the org type page and change to City (which doesn't require about_your_organization)
-        org_type_page = self.app.get(f"/request/{domain_request.id}/generic_org_type/")
+        org_type_page = self.app.get(f"/request/{domain_request.id}/organization_type/")
         session_id = self.app.cookies[settings.SESSION_COOKIE_NAME]
         self.app.set_cookie(settings.SESSION_COOKIE_NAME, session_id)
 
         form = org_type_page.forms[0]  # OrganizationTypeForm
-        form["generic_org_type-generic_org_type"] = DomainRequest.OrganizationChoices.CITY
+        form["organization_type-organization_type"] = DomainRequest.OrganizationChoices.CITY
         form.submit()
 
         # Refresh from DB and verify about_your_organization was cleared
         domain_request.refresh_from_db()
-        self.assertEqual(domain_request.generic_org_type, DomainRequest.OrganizationChoices.CITY)
+        self.assertEqual(domain_request.organization_type, DomainRequest.OrganizationChoices.CITY)
         self.assertIsNone(domain_request.about_your_organization)
 
         # Clean up
@@ -3511,17 +3643,17 @@ class TestDomainRequestWizard(TestWithUser, WebTest):
         # DO NOT add a portfolio (this test applies to legacy domain requests only)
 
         # Visit the org type page and submit the same type
-        org_type_page = self.app.get(f"/request/{domain_request.id}/generic_org_type/")
+        org_type_page = self.app.get(f"/request/{domain_request.id}/organization_type/")
         session_id = self.app.cookies[settings.SESSION_COOKIE_NAME]
         self.app.set_cookie(settings.SESSION_COOKIE_NAME, session_id)
 
         form = org_type_page.forms[0]
-        form["generic_org_type-generic_org_type"] = DomainRequest.OrganizationChoices.FEDERAL
+        form["organization_type-organization_type"] = DomainRequest.OrganizationChoices.FEDERAL
         form.submit()
 
         # Refresh from DB and verify federal_type was NOT cleared
         domain_request.refresh_from_db()
-        self.assertEqual(domain_request.generic_org_type, DomainRequest.OrganizationChoices.FEDERAL)
+        self.assertEqual(domain_request.organization_type, DomainRequest.OrganizationChoices.FEDERAL)
         self.assertEqual(domain_request.federal_type, BranchChoices.EXECUTIVE)
 
         # Clean up

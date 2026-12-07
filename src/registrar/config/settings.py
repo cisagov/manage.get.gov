@@ -388,6 +388,7 @@ WAFFLE_FLAG_MODEL = "registrar.WaffleFlag"
 # Content-Security-Policy configuration for django-csp 4.0+ New format required
 CONTENT_SECURITY_POLICY = {
     "DIRECTIVES": {
+        "base-uri": (SELF,),
         "connect-src": [
             SELF,
             "https://www.google-analytics.com/",
@@ -909,7 +910,7 @@ ALLOWED_HOSTS = [
     "getgov-stable.app.cloud.gov",
     "getgov-staging.app.cloud.gov",
     "getgov-development.app.cloud.gov",
-    "getgov-cp.app.cloud.gov",
+    "getgov-tjh.app.cloud.gov",
     "getgov-amt.app.cloud.gov",
     "getgov-sm.app.cloud.gov",
     "getgov-ab.app.cloud.gov",

@@ -1,11 +1,80 @@
 {% extends 'domain_request_form.html' %}
-{% load field_helpers %}
+{% load field_helpers waffle_tags %}
 
 {% block form_instructions %}
   <p>To help us determine your eligibility for a .gov domain, we need to know more about your tribal government.</p>
 {% endblock %}
 
+
 {% block form_fields %}
+  {% flag "is_embd_tribal" %}
+ 
+  <fieldset class="usa-fieldset">
+    <legend class="usa-legend">
+      <h2 class="margin-bottom-0">Is your organization a federally- or state-recognized tribe?</h2>
+    </legend>
+    <p>Check all that apply. <abbr class="usa-hint usa-hint--required" title="required">*</abbr></p>
+    {% input_with_errors forms.0.federally_recognized_tribe %}
+    {% input_with_errors forms.0.state_recognized_tribe %}
+  </fieldset>
+
+  <div id="tribe-select-wrapper" class="display-none">
+    <h2>Which tribe do you represent?</h2>
+    <p>Organizations marked with a delta symbol (<span class="text-base" aria-hidden="true">&#x394;</span><span class="usa-sr-only">greek letter delta</span>) don't accept requests through this form.</p>
+
+    <p class="margin-bottom-05">Tribe <abbr class="usa-hint usa-hint--required" title="required">*</abbr></p>
+
+    <div id="federal-tribe-field" class="display-none">
+      {% with add_label_class="usa-sr-only" %}
+        {% input_with_errors forms.0.federal_tribe %}
+      {% endwith %}
+    </div>
+
+    <div id="state-tribe-field" class="display-none">
+      {% with add_label_class="usa-sr-only"%}
+        {% input_with_errors forms.0.state_tribe %}
+      {% endwith %}
+    </div>
+
+    <div aria-live="polite">
+      <div
+        id="tribe-portfolio-warning"
+        class="usa-alert usa-alert--warning usa-alert--slim usa-alert--no-icon display-none margin-top-2"
+      >
+        <div class="usa-alert__body">
+          <p class="usa-alert__text maxw-none">Requests for this organization aren't accepted through this form.</p>
+        </div>
+      </div>
+    </div>  
+
+    <div class="usa-accordion usa-accordion--show-more margin-top-neg-1">
+      <h3 class="usa-accordion__heading">
+        <button
+          type="button"
+          class="usa-accordion__button padding-y-0"
+          aria-expanded="false"
+          aria-controls="tribe-request-limits"
+        >
+          <svg class="usa-icon text-primary text-middle expand-less" aria-hidden="true" focusable="false" role="img">
+            <use xlink:href="/public/img/sprite.svg#expand_more"></use>
+          </svg>
+          <svg class="usa-icon text-primary text-middle expand-more" aria-hidden="true" focusable="false" role="img">
+            <use xlink:href="/public/img/sprite.svg#expand_less"></use>
+          </svg>
+          <span class="text-middle">Why can't I submit a request for some organizations?</span>
+        </button>
+      </h3>
+      <div
+        id="tribe-request-limits"
+        class="usa-accordion__content bg-transparent padding-top-1 padding-left-0 padding-right-0 text-base"
+        hidden
+      >
+        <p>Requests for some organizations are limited because they already have a .gov domain. Only designated individuals can request new domains. Reach out to someone at the organization who manages domains. They can help you identify the organization admin.</p>
+      </div>
+    </div>
+  </div>
+
+{% else %}
 
   <h2>What is the name of the tribe you represent?</h2>
   <p>Please include the full name of your tribe as recognized by the <a rel="noopener noreferrer" class="usa-link usa-link--external" href="https://www.federalregister.gov/documents/2024/01/08/2024-00109/indian-entities-recognized-by-and-eligible-to-receive-services-from-the-united-states-bureau-of" target="_blank">Bureau of Indian Affairs</a>.</p>
@@ -16,10 +85,12 @@
 
   <fieldset class="usa-fieldset">
     <legend class="usa-legend">
-      <h2>Is your organization a federally-recognized tribe or a state-recognized tribe?</h2>
+      <h2>Is your organization a federally- or state-recognized tribe?</h2>
     </legend>
     <p>Check all that apply. <abbr class="usa-hint usa-hint--required" title="required">*</abbr></p>
     {% input_with_errors forms.0.federally_recognized_tribe %}
     {% input_with_errors forms.0.state_recognized_tribe %}
   </fieldset>
+
+  {% endflag %}
 {% endblock %}
