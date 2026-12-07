@@ -13,8 +13,8 @@ const STATUS_REGION_TEXT = 'Processing your request';
  * 
  * **Note on htmx:** By default, htmx triggers the native submit event when ajax request is
  * made by a htmx form, thus adding htmx:beforeRequest listener would be redundant. However  
- * native`event.preventDefault()`would not keep htmx froms firing muiltiple requests, so
- * `hx-sync=this:drop`must be added to element to prevent muiltiple concurrent requests.
+ * native `event.preventDefault()` would not keep htmx froms firing multiple requests, so
+ * `hx-sync=this:drop` must be added to element to prevent multiple concurrent requests.
  */
 export function initFormBusyButtons() {
     const buttons = document.querySelectorAll(BUSY_BUTTON_SELECTOR);
