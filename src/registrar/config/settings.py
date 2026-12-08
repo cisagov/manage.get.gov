@@ -384,7 +384,6 @@ WAFFLE_FLAG_MODEL = "registrar.WaffleFlag"
 # Google analytics requires that we relax our otherwise
 # strict CSP by allowing scripts to run from their domain
 # and inline with a nonce, as well as allowing connections back to their domain.
-# Note: If needed, we can embed chart.js instead of using the CDN
 # Content-Security-Policy configuration for django-csp 4.0+ New format required
 CONTENT_SECURITY_POLICY = {
     "DIRECTIVES": {
@@ -402,7 +401,6 @@ CONTENT_SECURITY_POLICY = {
             SELF,
             NONCE,
             "https://www.googletagmanager.com/",
-            "https://cdn.jsdelivr.net/npm/chart.js",
             "https://www.ssa.gov",
             "https://ajax.googleapis.com",
             "https://cdn.jsdelivr.net/npm/@alpinejs/csp@3.15.2/dist/cdn.min.js",
