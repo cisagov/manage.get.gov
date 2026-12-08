@@ -3,7 +3,9 @@
 {% load static url_helpers %}
 
 {% block field_readonly %}
-    {% if adminform.form.use_tribal_mailing_address and field.field.name in tribal_mailing_address %}
+    {% if field.field.name == "tribe_recognition" %}
+        <div class="readonly">{{ adminform.form.tribe_recognition_value }}</div>
+    {% elif adminform.form.use_tribal_mailing_address and field.field.name in tribal_mailing_address %}
         {# Tribe address values are rendered only when cooking is_embd_tribal waffles #}
         <div class="readonly">
             {% if field.field.name == "state_territory" %}

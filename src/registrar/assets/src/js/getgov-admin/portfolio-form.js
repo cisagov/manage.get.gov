@@ -29,6 +29,7 @@ function handlePortfolioFields(){
     const tribeDetailsApi = document.getElementById("tribe_details_json_url").value;
     const tribeDropdown = document.getElementById("id_tribe");
     const tribeField = document.querySelector(".field-tribe");
+    const tribeRecognitionField = document.querySelector(".field-tribe_recognition");
     // Mailing address fields (for tribes)
     const addressLine1Input = document.getElementById("id_address_line1");
     const addressLine2Input = document.getElementById("id_address_line2");
@@ -157,9 +158,11 @@ function handlePortfolioFields(){
             organizationType = organizationType.trim().toLowerCase();
             if (organizationType === "tribal") {
                 showElement(tribeField);
+                showElement(tribeRecognitionField);
                 hideElement(organizationNameField);
             } else {
                 hideElement(tribeField);
+                hideElement(tribeRecognitionField);
             }
         }
         handleTribalMailingAddress();

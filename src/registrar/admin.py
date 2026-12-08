@@ -1239,6 +1239,7 @@ class TribalPortfolioAdminForm(forms.ModelForm):
         # If it exists, then lets initialize to the linked tribe
         if "tribe" in self.fields:
             self._initialize_tribe_field()
+        self._initialize_tribe_recognition(self.instance)
 
         # Check if we have a linked tribe, if not then we are in a non-tribal portfolio or legacy
         tribe = self._get_portfolio_tribe()
@@ -1276,6 +1277,35 @@ class TribalPortfolioAdminForm(forms.ModelForm):
         elif self.instance.state_tribe_id:
             self.initial["tribe"] = f"state:{self.instance.state_tribe_id}"
             self.fields["tribe"].widget.attrs["data-has-saved-tribe"] = "true"
+
+    def _initialize_tribe_recognition(self, portfolio):
+        """Prep the "Federally recognized/State recognized and "Yes" based on the selection"""
+        self._initialize_tribe_to_fed_or_state(portfolio)
+        self.tribe_recognition_label = "Federally recognized tribe"
+        self.tribe_recognition_value = ""
+
+        if self.selected_tribe_type == "state":
+            self.tribe_recognition_label = "State recognized tribe"
+
+        if self.selected_tribe_type:
+            self.tribe_recognition_value = "Yes"
+        # Currently only "Federally recognized" and "State recognized" with "Yes" or blank
+
+    def _initialize_tribe_to_fed_or_state(self, portfolio):
+        """Set the selected tribe to federal or state"""
+        self.selected_tribe_type = None
+        if "tribe" in self.fields:
+            selection = self["tribe"].value()
+            if selection:
+                # First part is tribe type, second is key
+                tribe_type = selection.split(":", 1)[0]
+                if tribe_type in ("federal", "state"):
+                    self.selected_tribe_type = tribe_type
+        elif portfolio:
+            if portfolio.federal_tribe_id:
+                self.selected_tribe_type = "federal"
+            elif portfolio.state_tribe_id:
+                self.selected_tribe_type = "state"
 
     def _set_tribal_address_field(self, field_name, value):
         # Check that the field exists
@@ -6199,7 +6229,7 @@ class PortfolioAdmin(ListHeaderAdmin):
     fieldsets = [
         # created_on is the created_at field
         (None, {"fields": ["requester", "created_on", "notes", "agency_seal"]}),
-        ("Type of organization", {"fields": ["organization_type", "federal_type"]}),
+        ("Type of organization", {"fields": ["organization_type", "tribe_recognition", "federal_type"]}),
         (
             "Organization name and mailing address",
             {
@@ -6234,7 +6264,7 @@ class PortfolioAdmin(ListHeaderAdmin):
     # This is the fieldset display when adding a new model
     add_fieldsets = [
         (None, {"fields": ["requester", "notes"]}),
-        ("Type of organization", {"fields": ["organization_type"]}),
+        ("Type of organization", {"fields": ["organization_type", "tribe_recognition"]}),
         (
             "Organization name and mailing address",
             {
@@ -6264,6 +6294,7 @@ class PortfolioAdmin(ListHeaderAdmin):
         # display the custom methods display_admins amd display_members in the admin form if
         # they are readonly.
         "federal_type",
+        "tribe_recognition",
         "domains",
         "domain_requests",
         "suborganizations",
@@ -6432,6 +6463,11 @@ class PortfolioAdmin(ListHeaderAdmin):
             tribe_name = str(obj.state_tribe)
         return tribe_name
 
+    @admin.display(description="Tribe recognition", empty_value="")
+    def tribe_recognition(self, obj):
+        """Whether a tribe is state or federally recognized."""
+        return ""
+
     def get_fieldsets(self, request, obj=None):
         """Override of the default get_fieldsets definition to add an add_fieldsets view"""
         # This is the add view if no obj exists
@@ -6443,11 +6479,11 @@ class PortfolioAdmin(ListHeaderAdmin):
         if flag_is_active(request, "is_embd_tribal"):
             return fieldsets
         else:
-            # Follow DomainRequestAdmin.get_fieldsets to remove the selected tribe field if waffle is off
+            # Follow DomainRequestAdmin.get_fieldsets to remove the tribal fields if waffle is off
             modified_fieldsets = []
             for name, data in fieldsets:
                 fields = data.get("fields", [])
-                fields = tuple(field for field in fields if field != "tribe")
+                fields = tuple(field for field in fields if field not in ("tribe", "tribe_recognition"))
                 modified_fieldsets.append((name, {**data, "fields": fields}))
             return modified_fieldsets
 
