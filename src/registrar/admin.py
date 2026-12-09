@@ -1266,6 +1266,60 @@ class TribalPortfolioAdminForm(forms.ModelForm):
             self._set_tribal_address_field("zipcode", tribe.zipcode)
             self._set_tribal_address_field("urbanization", tribe.urbanization)
 
+    def clean(self):
+        cleaned_data = super().clean()
+        if "tribe" in self.fields and "tribe" in cleaned_data:
+            self._clean_tribe(cleaned_data)
+        return cleaned_data
+
+    def _clean_tribe(self, cleaned_data):
+        """Validation for FederalTribe or StateTribe"""
+        organization_type = cleaned_data.get("organization_type", self.instance.organization_type)
+        # Only applies for tribal portfolios
+        if organization_type != Portfolio.OrganizationChoices.TRIBAL:
+            self.instance.federal_tribe = None
+            self.instance.state_tribe = None
+            return
+
+        selection = cleaned_data["tribe"]
+        tribe = self._get_portfolio_tribe()
+        if selection and tribe is None:
+            self.add_error("tribe", "The selected tribe doesn't exist. Please select another tribe.")
+            return
+
+        existing_portfolio = False
+        if self.selected_tribe_type == "state" and tribe:
+            existing_portfolio = Portfolio.objects.exclude(pk=self.instance.pk).filter(state_tribe=tribe).exists()
+        elif self.selected_tribe_type == "federal" and tribe:
+            existing_portfolio = Portfolio.objects.exclude(pk=self.instance.pk).filter(federal_tribe=tribe).exists()
+        if existing_portfolio:
+            self.add_error("tribe", "A portfolio for this tribe already exists. Please select another tribe.")
+            return
+
+        self._set_tribe(tribe, self.selected_tribe_type, cleaned_data)
+
+    def _set_tribe(self, tribe, tribe_type, cleaned_data):
+        """Keep the portfolio's tribe links and organization name consistent."""
+        previous_tribe = self.instance.federal_tribe_id or self.instance.state_tribe_id
+        # If state, otherwise federal
+        if tribe_type == "state":
+            self.instance.state_tribe = tribe
+            self.instance.federal_tribe = None
+        else:
+            self.instance.state_tribe = None
+            self.instance.federal_tribe = tribe
+
+        # Preserve legacy organization names when there was no tribe link.
+        if tribe or previous_tribe:
+            if tribe:
+                selected_tribe_name = str(tribe)
+                self.instance.organization_name = selected_tribe_name
+            else:
+                self.instance.organization_name = ""
+
+            if "organization_name" in self.fields:
+                cleaned_data["organization_name"] = self.instance.organization_name
+
     def _initialize_tribe_field(self):
         """Build the tribe selector that combines federal and state options"""
         self.fields["tribe"].choices = get_tribe_choices()
@@ -1323,10 +1377,23 @@ class TribalPortfolioAdminForm(forms.ModelForm):
 
     def _get_portfolio_tribe(self):
         tribe = None
-        if self.instance.federal_tribe:
-            tribe = self.instance.federal_tribe
-        elif self.instance.state_tribe:
-            tribe = self.instance.state_tribe
+        if "tribe" in self.fields:
+            selection = self["tribe"].value()
+            if selection:
+                try:
+                    tribe_type, tribe_id = selection.split(":", 1)
+                    tribe_id = int(tribe_id)
+                except ValueError:
+                    return None
+                if tribe_type == "federal":
+                    tribe = FederalTribe.objects.filter(pk=tribe_id).first()
+                elif tribe_type == "state":
+                    tribe = StateTribe.objects.filter(pk=tribe_id).first()
+        else:
+            if self.instance.federal_tribe:
+                tribe = self.instance.federal_tribe
+            elif self.instance.state_tribe:
+                tribe = self.instance.state_tribe
         return tribe
 
 
