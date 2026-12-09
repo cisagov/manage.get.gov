@@ -30,5 +30,5 @@ class Migration(migrations.Migration):
             model_name="userportfoliopermission",
             name="expire_dt",
             field=models.DateTimeField(blank=True, default=timezone.localdate() + timedelta(days=30), null=True),
-        )
+        ),
     ]
