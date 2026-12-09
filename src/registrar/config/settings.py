@@ -118,7 +118,13 @@ SECRET_ENCRYPT_METADATA = secret_encrypt_metadata
 BASE_URL = env_base_url
 
 # Controls local-specific toggles
-IS_LOCAL = "localhost" in env_base_url
+IS_LOCAL = ("localhost" or "getgov-test") in env_base_url
+
+# Dev-only Playwright session seeding (registrar/views/dev_playwright.py).
+# Needs an explicit opt-in AND a local debug environment; can never be on in cloud.gov.
+PLAYWRIGHT_SEED_ENABLED = (
+    env.bool("PLAYWRIGHT_SEED_ENABLED", default=False) and DEBUG and IS_LOCAL and not IS_PRODUCTION
+)
 
 # Applications are modular pieces of code.
 # They are provided by Django, by third-parties, or by yourself.
@@ -751,6 +757,11 @@ LOGIN_REQUIRED_IGNORE_PATHS = [
     r"/openid/(.+)$",
 ]
 
+if PLAYWRIGHT_SEED_ENABLED:
+    LOGIN_REQUIRED_IGNORE_PATHS.append(
+        r"/api/v1/dev/playwright-(seed|purge)/?$",
+    )
+
 # where to go after logging out
 LOGOUT_REDIRECT_URL = "https://get.gov/"
 
@@ -1039,7 +1050,9 @@ if DEBUG and not RUNNING_TESTS:
     ]
 
     # allow dev laptop and docker-compose network to connect
-    ALLOWED_HOSTS += ("localhost", "app")
+    # `getgov-test` is the alias the playwright service uses for `app`
+    # (avoids Chrome's `.app` HSTS rule). See docker-compose.yml.
+    ALLOWED_HOSTS += ("localhost", "app", "getgov-test")
     SECURE_SSL_REDIRECT = False
     SECURE_HSTS_PRELOAD = False
 
