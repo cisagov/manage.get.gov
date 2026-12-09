@@ -40,6 +40,7 @@ class PortfolioInvitation(TimeStampedModel):
     class PortfolioInvitationStatus(models.TextChoices):
         INVITED = "invited", "Invited"
         RETRIEVED = "retrieved", "Retrieved"
+        EXPIRED = "expired", "Expired"
 
     email = models.EmailField(
         null=False,
@@ -245,3 +246,13 @@ class PortfolioInvitation(TimeStampedModel):
             user = users.first()
 
             cleanup_after_portfolio_member_deletion(portfolio=portfolio, email=email, user=user)
+
+    @transition(field="status", source=PortfolioInvitationStatus.INVITED, target=PortfolioInvitationStatus.EXPIRED)
+    def update_expired_status(self):
+        """When an invitation is expired, update the status to expired"""
+        pass
+
+    def is_expired(self) -> bool:
+        if self.expire_dt:
+            return timezone.localdate() > self.expire_dt
+        return False

@@ -29,6 +29,7 @@ class DomainInvitation(TimeStampedModel):
         INVITED = "invited", "Invited"
         RETRIEVED = "retrieved", "Retrieved"
         CANCELED = "canceled", "Canceled"
+        EXPIRED = "expired", "Expired"
 
     email = models.EmailField(
         null=False,
@@ -92,3 +93,13 @@ class DomainInvitation(TimeStampedModel):
     def update_cancellation_status(self):
         """When an invitation is canceled but reinvited, update the status to invited"""
         pass
+
+    @transition(field="status", source=DomainInvitationStatus.INVITED, target=DomainInvitationStatus.EXPIRED)
+    def update_expired_status(self):
+        """When an invitation is expired, update the status to expired"""
+        pass
+
+    def is_expired(self) -> bool:
+        if self.expire_dt:
+            return timezone.localdate() > self.expire_dt
+        return False

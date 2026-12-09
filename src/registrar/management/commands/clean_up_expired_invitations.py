@@ -9,7 +9,7 @@ This command is intended to clean up any expired domain or portfolio invitations
 import logging
 import argparse
 from django.core.management import BaseCommand
-from registrar.models import UserPortfolioPermission, UserDomainRole
+from registrar.models import UserPortfolioPermission, UserDomainRole, DomainInvitation, PortfolioInvitation
 from django.utils import timezone
 
 logger = logging.getLogger(__name__)
@@ -57,7 +57,14 @@ class Command(BaseCommand):
         expired_invitations = UserDomainRole.objects.filter(
             status=UserDomainRole.Status.INVITED, expire_dt__lte=timezone.now()
         )
-        logger.info(f"Found {expired_invitations.count()} expired Domain invitations")
+
+        expired_legacy_invitations = DomainInvitation.objects.filter(
+            status=DomainInvitation.DomainInvitationStatus.INVITED, expire_dt__lte=timezone.now()
+        )
+
+        logger.info(
+            f"Found {expired_invitations.count() + expired_legacy_invitations.count()} expired Domain invitations"
+        )
         if expired_invitations:
             if not dry_run:
                 for invitation in expired_invitations:
@@ -69,11 +76,31 @@ class Command(BaseCommand):
                 for invitation in expired_invitations:
                     logger.info(f"{invitation.user.email}")
 
+        if expired_legacy_invitations:
+            if not dry_run:
+                for invitation in expired_legacy_invitations:
+                    invitation.update_expired_status()
+                DomainInvitation.objects.bulk_update(expired_legacy_invitations, ["status"])
+                logger.info(
+                    f"Updated {expired_legacy_invitations.count()} legacy Domain invitation(s) to expired status"
+                )
+            else:
+                logger.info("Expired legacy Domain Invitations:")
+                for invitation in expired_legacy_invitations:
+                    logger.info(f"{invitation.user.email}")
+
     def clean_up_portfolio_invitations(self, dry_run):
         expired_invitations = UserPortfolioPermission.objects.filter(
             status=UserPortfolioPermission.Status.INVITED, expire_dt__lte=timezone.now()
         )
-        logger.info(f"Found {expired_invitations.count()} expired Portfolio invitations")
+
+        expired_legacy_invitations = PortfolioInvitation.objects.filter(
+            status=PortfolioInvitation.PortfolioInvitationStatus.INVITED, expire_dt__lte=timezone.now()
+        )
+
+        logger.info(
+            f"Found {expired_invitations.count() + expired_legacy_invitations.count()} expired Portfolio invitations"
+        )
         if expired_invitations:
             if not dry_run:
                 for invitation in expired_invitations:
@@ -81,5 +108,19 @@ class Command(BaseCommand):
                 UserPortfolioPermission.objects.bulk_update(expired_invitations, ["status"])
                 logger.info(f"Updated {expired_invitations.count()} Portfolio invitation(s) to expired status")
             else:
+                logger.info("Expired Domain Invitations:")
                 for invitation in expired_invitations:
+                    logger.info(f"{invitation.user.email}")
+
+        if expired_legacy_invitations:
+            if not dry_run:
+                for invitation in expired_legacy_invitations:
+                    invitation.update_expired_status()
+                PortfolioInvitation.objects.bulk_update(expired_legacy_invitations, ["status"])
+                logger.info(
+                    f"Updated {expired_legacy_invitations.count()} legacy Portfolio invitation(s) to expired status"
+                )
+            else:
+                logger.info("Expired legacy Portfolio Invitations:")
+                for invitation in expired_legacy_invitations:
                     logger.info(f"{invitation.user.email}")

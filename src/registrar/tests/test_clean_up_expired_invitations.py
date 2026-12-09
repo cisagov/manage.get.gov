@@ -7,6 +7,8 @@ from registrar.models import (
     DomainRequest,
     UserDomainRole,
     UserPortfolioPermission,
+    DomainInvitation,
+    PortfolioInvitation,
 )
 
 from registrar.models.utility.portfolio_helper import UserPortfolioRoleChoices
@@ -76,16 +78,41 @@ class TestInvitationExpirationCleanup(TestCase):
             status=UserPortfolioPermission.Status.INVITED,
         )
 
+        self.legacy_domain_invitation_one = DomainInvitation.objects.create(
+            email="legacy_invite_one@testdomain.com",
+            domain=self.domain_one,
+            status=DomainInvitation.DomainInvitationStatus.INVITED,
+            expire_dt=timezone.localdate() - timedelta(days=30),
+        )
+
+        self.portfolio_invitation_one = PortfolioInvitation.objects.create(
+            email="legacy_invite_one@testportfolio.com",
+            portfolio=self.portfolio_one,
+            roles=[UserPortfolioRoleChoices.ORGANIZATION_MEMBER],
+            status=PortfolioInvitation.PortfolioInvitationStatus.INVITED,
+            expire_dt=timezone.localdate() - timedelta(days=30),
+        )
+
     def test_command_cleanup_domain_invitations(self):
         self.assertEqual(UserDomainRole.objects.all().count(), 3)
+        self.assertEqual(DomainInvitation.objects.all().count(), 1)
         call_command("clean_up_expired_invitations", target_type="domain", dry_run=False)
         self.assertEqual(UserDomainRole.objects.all().filter(status=UserDomainRole.Status.EXPIRED).count(), 2)
+        logger.debug(DomainInvitation.objects.all())
+        self.assertEqual(
+            DomainInvitation.objects.all().filter(status=DomainInvitation.DomainInvitationStatus.EXPIRED).count(), 1
+        )
 
     def test_command_cleanup_portfolio_invitations(self):
         self.assertEqual(UserPortfolioPermission.objects.all().count(), 3)
-        for portfolio in UserPortfolioPermission.objects.all():
-            logger.info(portfolio.expire_dt)
+        self.assertEqual(PortfolioInvitation.objects.all().count(), 1)
         call_command("clean_up_expired_invitations", target_type="portfolio", dry_run=False)
         self.assertEqual(
             UserPortfolioPermission.objects.all().filter(status=UserPortfolioPermission.Status.EXPIRED).count(), 2
+        )
+        self.assertEqual(
+            PortfolioInvitation.objects.all()
+            .filter(status=PortfolioInvitation.PortfolioInvitationStatus.EXPIRED)
+            .count(),
+            1,
         )
