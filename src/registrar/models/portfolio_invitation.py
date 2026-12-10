@@ -22,6 +22,8 @@ from .utility.portfolio_helper import (
 )  # type: ignore
 from .utility.time_stamped_model import TimeStampedModel
 from django.contrib.postgres.fields import ArrayField
+from django.utils import timezone
+from datetime import timedelta
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +40,7 @@ class PortfolioInvitation(TimeStampedModel):
     class PortfolioInvitationStatus(models.TextChoices):
         INVITED = "invited", "Invited"
         RETRIEVED = "retrieved", "Retrieved"
+        EXPIRED = "expired", "Expired"
 
     email = models.EmailField(
         null=False,
@@ -76,6 +79,8 @@ class PortfolioInvitation(TimeStampedModel):
         default=PortfolioInvitationStatus.INVITED,
         protected=True,  # can't alter state except through transition methods!
     )
+
+    expire_dt = models.DateTimeField(null=True, blank=True, default=timezone.localdate() + timedelta(days=30))
 
     def __str__(self):
         return f"Invitation for {self.email} on {self.portfolio} is {self.status}"
@@ -241,3 +246,13 @@ class PortfolioInvitation(TimeStampedModel):
             user = users.first()
 
             cleanup_after_portfolio_member_deletion(portfolio=portfolio, email=email, user=user)
+
+    @transition(field="status", source=PortfolioInvitationStatus.INVITED, target=PortfolioInvitationStatus.EXPIRED)
+    def update_expired_status(self):
+        """When an invitation is expired, update the status to expired"""
+        pass
+
+    def is_expired(self) -> bool:
+        if self.expire_dt:
+            return timezone.localdate() > self.expire_dt
+        return False

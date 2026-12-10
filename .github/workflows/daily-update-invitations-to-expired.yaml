@@ -1,0 +1,32 @@
+name: Update invitation status to expired
+run-name: Invitation status update
+on:
+  schedule:
+    # Runs every day at 5:0 AM UTC/3:00 AM EST
+    - cron: "0 8 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  clear-sessions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Run expireinvitations stable
+        uses: cloud-gov/cg-cli-tools@bafcd2b3d36984482c01b1dd2c3750b4f355b8a2 # v1.0.0
+        with:
+          cf_username: ${{ secrets.CF_STABLE_USERNAME }}
+          cf_password: ${{ secrets.CF_STABLE_PASSWORD }}
+          cf_org: cisa-dotgov
+          cf_space: stable
+          cf_command: "run-task getgov-stable --command 'python manage.py clean_up_expired_invitations'"
+      - name: Run expireinvitations staging
+        uses: cloud-gov/cg-cli-tools@bafcd2b3d36984482c01b1dd2c3750b4f355b8a2 # v1.0.0
+        with:
+          cf_username: ${{ secrets.CF_STAGING_USERNAME }}
+          cf_password: ${{ secrets.CF_STAGING_PASSWORD }}
+          cf_org: cisa-dotgov
+          cf_space: staging
+          cf_command: "run-task getgov-staging --command 'python manage.py clean_up_expired_invitations'"
