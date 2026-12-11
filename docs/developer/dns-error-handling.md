@@ -1,6 +1,6 @@
 # DNS Error Handling
 
-**Last updated** 2026-09-03
+**Last updated** 2026-12-14
 
 ## Intro
 
@@ -48,8 +48,8 @@ When Cloudflare says "no," here's what it means:
 | Resource doesn't exist | 404 | `DNS_NOT_FOUND` | Generic error (An unexpected error occurred: Please try again. If the problem persists, contact us for assistance and share this ID `<request id>`.)  |
 | Too many requests | 429 | `DNS_RATE_LIMIT_EXCEEDED` | Generic error |
 | Permission denied | 401 / 403 | `DNS_AUTH_FAILED` | Generic error |
-| Network problem | 408/504 | `DNS_UPSTREAM_TIMEOUT` | Generic error  |
-| Cloudflare down | 5xx | `DNS_UPSTREAM_ERROR` | Generic error |
+| Network problem | Network problem | `DNS_UPSTREAM_TIMEOUT` | Generic error  |
+| Cloudflare down | 500 | `DNS_UPSTREAM_ERROR` | Generic error |
 | Something unexpected | 4xx/5xx | `DNS_UNKNOWN` | Generic error |
 
 **General rule:**
