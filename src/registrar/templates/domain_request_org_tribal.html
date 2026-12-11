@@ -1,0 +1,17 @@
+{% extends 'domain_request_form.html' %}
+{% load field_helpers %}
+
+{% block form_instructions %}
+  <p>Requests for <strong>{{ tribe_display_name }}</strong> are limited because they already have a .gov domain. Only designated individuals can request new domains.</p>
+  <p>Reach out to someone at the organization who manages domains. They can help you identify the organization admin. You may also <a class='usa-link text-no-underline' href='https://get.gov/contact/' target='_blank'>contact us</a> for assistance.</p>
+{% endblock %}
+
+{% block form_required_fields_help_text %}
+{% endblock %}
+
+{% block form_buttons %}
+  <div class="stepnav">
+    <a href="{{ back_url }}" class="usa-button usa-button--outline">Back</a>
+    <a href="{% url 'home' %}" class="usa-button">Exit request form</a>
+  </div>
+{% endblock %}

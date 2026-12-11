@@ -71,6 +71,13 @@ for step, view in [
 ]:
     domain_request_urls.append(path(f"<int:domain_request_pk>/{step}/", view.as_view(), name=step))
 
+domain_request_urls.append(
+    path(
+        "<int:domain_request_pk>/tribal_government/limited/",
+        views.TribalGovernmentLimited.as_view(),
+        name="tribal_government_limited",
+    )
+)
 
 urlpatterns = [
     path("", views.index, name="home"),
