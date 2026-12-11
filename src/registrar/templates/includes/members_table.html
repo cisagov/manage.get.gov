@@ -54,10 +54,15 @@
     {% if not has_view_members_portfolio_permission and not has_edit_members_portfolio_permission %}
       <div class="padding-top-3 border-top-1px border-base-lighter">
         <p class="maxw-none font-body-xs text-base-darker margin-top-0">
-        This organization may have other members, but your current permissions only allow you to view your own membership details. To make changes to your role, reach out to <a href="{% url 'organization' %}" class="usa-link">your organization admin</a>.
+        This organization may have other members, but your permissions only allow you to view your own membership details. Organization admins determine who has access to members and their details.
+        {% if portfolio_admins %}
+          To make changes to your role, reach out to <a href="{% url 'organization' %}" class="usa-link">your org admin</a>.
+        {% else %}
+          This organization has no org admins. To designate one, email <a href="mailto:help@get.gov" class="usa-link">help@get.gov</a>.
+        {% endif %}
         </p>
         <p class="margin-top-2 font-body-xs text-base-darker">
-          <a href="https://get.gov/help/member-management/#understanding-enterprise-mode-roles-and-permissions" class="usa-link" target="_blank" rel="noopener noreferrer">
+          <a href="https://get.gov/help/member-management/#understanding-enterprise-mode-roles-and-permissions" class="usa-link" target="_blank" rel="noopener">
           Learn more about roles and permissions.
           </a>
         </p>

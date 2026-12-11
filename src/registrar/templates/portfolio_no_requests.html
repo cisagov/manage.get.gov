@@ -15,22 +15,26 @@
     <section class="section-outlined">
         <div class="section-outlined__header margin-bottom-3">
             <h2 id="domains-header" class="display-inline-block">You don’t have access to domain requests.</h2>
-            {% if portfolio_administrators %}
-            <p>If you believe you should have access to requests, reach out to your organization’s administrators.</p>
-            <p>Your organization's administrators:</p>
-            <ul class="margin-top-0">
-                {% for administrator in portfolio_administrators %}
-                    {% if administrator.email %}
-                        <li>{{ administrator.email }}</li>
-                    {% else %}
-                        <li>{{ administrator }}</li>
-                    {% endif %}
-                {% endfor %}
-            </ul>
+            <p>Organization admins determine who has access to view and make requests.</p>
+            {% if portfolio_admins %}
+                <p>If you believe you should have access to requests, reach out to your organization's administrators:</p>
+                <ul class="margin-top-0">
+                    {% for administrator in portfolio_admins %}
+                        {% if administrator.email %}
+                            <li>{{ administrator.email }}</li>
+                        {% else %}
+                            <li>{{ administrator }}</li>
+                        {% endif %}
+                    {% endfor %}
+                </ul>
             {% else %}
-            <p><strong>No administrators were found on your organization.</strong></p>
-            <p>If you believe you should have access to a request, email <a href="mailto:help@get.gov" class="usa-link">help@get.gov</a>.</p>
+                <p><strong>This organization has no org admins.</strong> To designate one, email <a href="mailto:help@get.gov" class="usa-link">help@get.gov</a>.</p>
             {% endif %}
+            <p class="margin-top-2 font-body-xs text-base-darker">
+                <a href="https://get.gov/help/member-management/#understanding-enterprise-mode-roles-and-permissions" class="usa-link" target="_blank" rel="noopener">
+                Learn more about roles and permissions.
+            </a>
+            </p>
         </div>
     </section>
 </div>

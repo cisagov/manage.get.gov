@@ -58,7 +58,6 @@ logger = logging.getLogger(__name__)
 
 @grant_access(HAS_PORTFOLIO_DOMAINS_ANY_PERM)
 class PortfolioDomainsView(View):
-
     template_name = "portfolio_domains.html"
 
     def get(self, request):
@@ -73,7 +72,6 @@ class PortfolioDomainsView(View):
 
 @grant_access(HAS_PORTFOLIO_DOMAIN_REQUESTS_ANY_PERM)
 class PortfolioDomainRequestsView(View):
-
     template_name = "portfolio_requests.html"
 
     def get(self, request):
@@ -352,7 +350,6 @@ class PortfolioMemberEditView(DetailView, View):
 
 @grant_access(HAS_PORTFOLIO_MEMBERS_VIEW, IS_PORTFOLIO_MEMBER_VIEWING_SELF_ONLY)
 class PortfolioMemberDomainsView(View):
-
     template_name = "portfolio_member_domains.html"
     pk_url_kwarg = "member_pk"
 
@@ -757,7 +754,6 @@ class PortfolioInvitedMemberEditView(DetailView, View):
 
 @grant_access(HAS_PORTFOLIO_MEMBERS_VIEW)
 class PortfolioInvitedMemberDomainsView(View):
-
     template_name = "portfolio_member_domains.html"
     pk_url_kwarg = "invitedmember_pk"
 
@@ -775,7 +771,6 @@ class PortfolioInvitedMemberDomainsView(View):
 
 @grant_access(HAS_PORTFOLIO_MEMBERS_EDIT)
 class PortfolioInvitedMemberDomainsEditView(DetailView, View):
-
     model = Portfolio
     context_object_name = "portfolio"
     template_name = "portfolio_member_domains_edit.html"
@@ -975,15 +970,7 @@ class PortfolioNoDomainsView(View):
         context = {}
         portfolio = get_portfolio_from_session(self.request.session)
         if portfolio:
-            admin_ids = UserPortfolioPermission.objects.filter(
-                portfolio=portfolio,
-                roles__overlap=[
-                    UserPortfolioRoleChoices.ORGANIZATION_ADMIN,
-                ],
-            ).values_list("user__id", flat=True)
-
-            admin_users = User.objects.filter(id__in=admin_ids)
-            context["portfolio_administrators"] = admin_users
+            context["portfolio_admins"] = portfolio.portfolio_admin_users
         return context
 
 
@@ -1005,15 +992,7 @@ class PortfolioNoDomainRequestsView(View):
         context = {}
         portfolio = get_portfolio_from_session(self.request.session)
         if portfolio:
-            admin_ids = UserPortfolioPermission.objects.filter(
-                portfolio=portfolio,
-                roles__overlap=[
-                    UserPortfolioRoleChoices.ORGANIZATION_ADMIN,
-                ],
-            ).values_list("user__id", flat=True)
-
-            admin_users = User.objects.filter(id__in=admin_ids)
-            context["portfolio_administrators"] = admin_users
+            context["portfolio_admins"] = portfolio.portfolio_admin_users
         return context
 
 
@@ -1218,17 +1197,21 @@ class PortfolioSeniorOfficialView(DetailView, FormMixin):
 
 @grant_access(IS_PORTFOLIO_MEMBER)
 class PortfolioMembersView(View):
-
     template_name = "portfolio_members.html"
 
     def get(self, request):
         """Add additional context data to the template."""
-        return render(request, "portfolio_members.html")
+        portfolio = get_portfolio_from_session(request.session)
+        context = {}
+
+        if portfolio:
+            context["portfolio_admins"] = portfolio.portfolio_admin_users
+
+        return render(request, self.template_name, context)
 
 
 @grant_access(HAS_PORTFOLIO_MEMBERS_EDIT)
 class PortfolioAddMemberView(DetailView, FormMixin):
-
     template_name = "portfolio_members_add_new.html"
     form_class = portfolioForms.PortfolioNewMemberForm
     model = Portfolio
