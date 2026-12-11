@@ -21,7 +21,7 @@ For DNS error handling we introduced typed exception classes paired with a centr
 
 **What's in this doc:**
 
-- **DnsHostingError** — the error codes we handle and what we standarize
+- **DnsHostingError** — the error codes we handle and what we standardize
 - **What Developers Do** — the 4 rules: raise specific errors, catch only in views, include context, test by code not by message
 - **Worked Example** — end-to-end flow of one failed DNS save to show the rules in action
 - **Network Timeouts & Retries** — why we timeout, how long we wait, and when we retry (write operations never retry; read operations do with backoff)
@@ -48,9 +48,9 @@ When Cloudflare says "no," here's what it means:
 | Resource doesn't exist | 404 | `DNS_NOT_FOUND` | Generic error (An unexpected error occurred: Please try again. If the problem persists, contact us for assistance and share this ID `<request id>`.)  |
 | Too many requests | 429 | `DNS_RATE_LIMIT_EXCEEDED` | Generic error |
 | Permission denied | 401 / 403 | `DNS_AUTH_FAILED` | Generic error |
-| Network problem | Timeout | `DNS_UPSTREAM_TIMEOUT` | Generic error  |
-| Cloudflare down | 500 | `DNS_UPSTREAM_ERROR` | Generic error |
-| Something unexpected | Unexpected | `DNS_UNKNOWN` | Generic error |
+| Network problem | 408/504 | `DNS_UPSTREAM_TIMEOUT` | Generic error  |
+| Cloudflare down | 5xx | `DNS_UPSTREAM_ERROR` | Generic error |
+| Something unexpected | 4xx/5xx | `DNS_UNKNOWN` | Generic error |
 
 **General rule:**
 - 400 codes (Bad data) are the user's problem (they can fix it). Keep the form open (if applicable) and show error alert.
@@ -78,7 +78,7 @@ Log it with a request_id (unique ID for this whole operation)
 Tell user what happened (friendly message + request_id)
 ```
 
-Every request gets a unique `request_id` from `RequestLoggingMiddleware` ([#4924](https://github.com/cisagov/manage.get.gov/issues/4924)). The same ID flows into every log line for the request and into the error message returned to the browser, so a user-reported reference ID can be traced back to the exact server-side events.
+Every request gets a unique `request_id` from `RequestLoggingMiddleware`. The same ID flows into every log line for the request and into the error message returned to the browser, so a user-reported reference ID can be traced back to the exact server-side events.
 
 ---
 
@@ -120,7 +120,7 @@ except DnsHostingError as exc:
 
 HTMX templates (views) render the right page-level message; `request_id` is what the user shares with support, what we will use to track the request.
 
-**What about exceptions that aren't `DnsHostingError`?** Don't add a fallback `except Exception` in the view as that will swallow actual bugs. Anything that isn't a `DnsHostingError` (a `DatabaseError`, a programming bug, anything unexpected) propagates up to Django's default 500 handling. The user sees the `500.html` page with the `request_id` shown (sub-ticket [#4928](https://github.com/cisagov/manage.get.gov/issues/4928)) and engineers find the full traceback in OpenSearch by that same ID.
+**What about exceptions that aren't `DnsHostingError`?** Don't add a fallback `except Exception` in the view as that will swallow actual bugs. Anything that isn't a `DnsHostingError` (a `DatabaseError`, a programming bug, anything unexpected) propagates up to Django's default 500 handling. The user sees the `500.html` page with the `request_id` shown and engineers find the full traceback in OpenSearch by that same ID.
 
 ### 3. Include Useful Context
 
@@ -139,7 +139,7 @@ self.assertEqual(exc.code, DnsHostingErrorCodes.NOT_FOUND)
 self.assertIn("We couldn't find", str(exc))
 ```
 
-Exceptions must also survive `pickle.dumps`/`pickle.loads` (the parallel test runner serializes them across processes)Only simple values on the exception. str, int, dict-of-primitives. The parallel test runner pickles exceptions across processes; an httpx.Response object or a lambda in context breaks the pickle and the test run fails in confusing ways.
+Exceptions must also survive `pickle.dumps`/`pickle.loads` (the parallel test runner serializes them across processes). Only simple values on the exception. str, int, dict-of-primitives. The parallel test runner pickles exceptions across processes; an httpx.Response object or a lambda in context breaks the pickle and the test run fails in confusing ways.
 
 ```python
 def test_my_error_is_picklable(self):
@@ -242,7 +242,7 @@ Adding a new status code is a line in the `_STATUS_TO_ERROR` dict. The helper is
 
 The service logs **once** here, at the point of failure, with the raw Cloudflare context (`upstream_status`, `error_code`, `cf_ray`, `zone_id`, etc.). `logger.exception(...)` attaches the full Python traceback. The middleware's ContextVars (`request_id`, `user_email`, `ip_address`, `request_path`) are merged into the same log line by the `JsonFormatter`, so a single log entry has the Cloudflare-side context *and* the request-side context. Nothing downstream needs to log again.
 
-**Layer 2 — `DnsHostService` passes the typed exception through unchanged** (sub-ticket [#4922](https://github.com/cisagov/manage.get.gov/issues/4922)). The typed error from `CloudflareService` flows straight through `DnsHostService` and into the view.
+**Layer 2 — `DnsHostService` passes the typed exception through unchanged** The typed error from `CloudflareService` flows straight through `DnsHostService` and into the view.
 
 ```python
 # inside dns_host_service.py
