@@ -15,11 +15,11 @@
     <section class="section-outlined">
         <div class="section-outlined__header margin-bottom-3">
             <h2 id="domains-header" class="display-inline-block">You aren’t managing any domains.</h2>
-            {% if portfolio_administrators %}
-            <p>If you believe you should have access to a domain, reach out to your organization’s administrators.</p>
-            <p>Your organization's administrators:</p>
+            <p>Organization admins determine who has access to view and manage domains.</p>
+            {% if portfolio_admins %}
+            <p>If you believe you should have access to a domain, reach out to your organization’s administrators:</p>
             <ul class="margin-top-0">
-                {% for administrator in portfolio_administrators %}
+                {% for administrator in portfolio_admins %}
                     {% if administrator.email %}
                         <li>{{ administrator.email }}</li>
                     {% else %}
@@ -28,8 +28,7 @@
                 {% endfor %}
             </ul>
             {% else %}
-            <p><strong>No administrators were found on your organization.</strong></p>
-            <p>If you believe you should have access to a domain, email <a href="mailto:help@get.gov" class="usa-link">help@get.gov</a>.</p>
+             <p><strong>This organization has no org admins.</strong> To designate one, email <a href="mailto:help@get.gov" class="usa-link">help@get.gov</a>.</p>
             {% endif %}
         </div>
     </section>

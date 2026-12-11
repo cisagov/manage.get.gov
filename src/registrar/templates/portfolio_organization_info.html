@@ -41,14 +41,19 @@
         <h1>Organization</h1>
         <div class="margin-top-2 tablet:grid-col-10">
             <h2>Organization admins</h2>
-            <ul class="usa-list usa-list--unstyled margin-top-1 margin-bottom-0">
-            {% for admin in portfolio_admins %}
-                <li>
-                    <p class="margin-bottom-0">{{admin.first_name}} {{admin.last_name}}</p>
-                    <p class="margin-top-0">{{admin.email}}</p>
-                </li>    
-            {% endfor %}
-            </ul>
+            {% if portfolio_admins %}
+                <ul class="usa-list usa-list--unstyled margin-top-1 margin-bottom-0">
+                {% for admin in portfolio_admins %}
+                    <li>
+                        <p class="margin-bottom-0">{{admin.first_name}} {{admin.last_name}}</p>
+                        <p class="margin-top-0">{{admin.email}}</p>
+                    </li>
+                {% endfor %}
+                </ul>
+            {% else %}
+                <p>This organization has no admins. To designate one, email <a href="mailto:help@get.gov" class="usa-link">help@get.gov</a>.
+                </p>
+            {% endif %}
             
             <h2>Organization information</h2>
             <p>The name of your organization will be publicly listed as the domain registrant.

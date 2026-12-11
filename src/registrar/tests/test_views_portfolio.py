@@ -358,6 +358,55 @@ class TestPortfolio(WebTest):
         self.assertContains(response, "Your organization name can’t be updated here.")
 
     @less_console_noise_decorator
+    def test_organization_pages_display_existing_org_admin(self):
+        """The overview and details pages show an existing org admin."""
+        UserPortfolioPermission.objects.create(
+            user=self.user,
+            portfolio=self.portfolio,
+            additional_permissions=[UserPortfolioPermissionChoices.VIEW_PORTFOLIO],
+        )
+        admin = User.objects.create_user(
+            username="org_admin",
+            first_name="Galileo",
+            last_name="Galilei",
+            email="admin@example.com",
+        )
+        UserPortfolioPermission.objects.create(
+            user=admin,
+            portfolio=self.portfolio,
+            roles=[UserPortfolioRoleChoices.ORGANIZATION_ADMIN],
+        )
+
+        self.client.force_login(self.user)
+        self.set_session_portfolio()
+
+        for url_name in ("organization", "organization-info"):
+            with self.subTest(page=url_name):
+                response = self.client.get(reverse(url_name))
+
+                self.assertContains(response, "Galileo")
+                self.assertNotContains(response, "This organization has no admins.")
+
+    @less_console_noise_decorator
+    def test_organization_pages_without_org_admin(self):
+        """The overview and details pages show the no-admin message."""
+        UserPortfolioPermission.objects.create(
+            user=self.user,
+            portfolio=self.portfolio,
+            additional_permissions=[UserPortfolioPermissionChoices.VIEW_PORTFOLIO],
+        )
+
+        self.client.force_login(self.user)
+        self.set_session_portfolio()
+
+        for url_name in ("organization", "organization-info"):
+            with self.subTest(page=url_name):
+                response = self.client.get(reverse(url_name))
+
+                self.assertContains(response, "This organization has no admins.")
+                self.assertContains(response, 'href="mailto:help@get.gov"')
+
+    @less_console_noise_decorator
     def test_portfolio_organization_detail_pages_shows_read_only(self):
         """Test that breadcrumb menus display on portfolio detail pages"""
         self.app.set_user(self.user.username)
@@ -886,7 +935,7 @@ class TestPortfolio(WebTest):
         self.assertEqual(response.status_code, 200)
         self.assertContains(
             response,
-            "This organization may have other members, but your current permissions only allow "
+            "This organization may have other members, but your permissions only allow "
             "you to view your own membership details.",
         )
 
@@ -896,6 +945,50 @@ class TestPortfolio(WebTest):
 
         # Export button should not render
         self.assertNotContains(response, "Export as CSV")
+
+    @less_console_noise_decorator
+    def test_self_view_members_page_with_org_admin(self):
+        """A self-view-only member is directed to an existing org admin."""
+        UserPortfolioPermission.objects.create(
+            user=self.user,
+            portfolio=self.portfolio,
+            roles=[UserPortfolioRoleChoices.ORGANIZATION_MEMBER],
+            additional_permissions=[UserPortfolioPermissionChoices.VIEW_PORTFOLIO],
+        )
+        admin = User.objects.create_user(
+            username="org_admin",
+            email="admin@example.com",
+        )
+        UserPortfolioPermission.objects.create(
+            user=admin,
+            portfolio=self.portfolio,
+            roles=[UserPortfolioRoleChoices.ORGANIZATION_ADMIN],
+        )
+
+        self.client.force_login(self.user)
+        self.set_session_portfolio()
+        response = self.client.get(reverse("members"))
+
+        self.assertContains(response, "To make changes to your role")
+        self.assertNotContains(response, "This organization has no org admins.")
+
+    @less_console_noise_decorator
+    def test_self_view_members_page_without_org_admin(self):
+        """A self-view-only member is directed to support when no admin exists."""
+        UserPortfolioPermission.objects.create(
+            user=self.user,
+            portfolio=self.portfolio,
+            roles=[UserPortfolioRoleChoices.ORGANIZATION_MEMBER],
+            additional_permissions=[UserPortfolioPermissionChoices.VIEW_PORTFOLIO],
+        )
+
+        self.client.force_login(self.user)
+        self.set_session_portfolio()
+        response = self.client.get(reverse("members"))
+
+        self.assertContains(response, "This organization has no org admins.")
+        self.assertContains(response, 'href="mailto:help@get.gov"')
+        self.assertNotContains(response, "To make changes to your role")
 
     @less_console_noise_decorator
     def test_member_with_view_permission_does_not_see_self_view_text(self):
@@ -914,7 +1007,7 @@ class TestPortfolio(WebTest):
         members_page = self.app.get(reverse("members"))
         self.assertNotContains(
             members_page,
-            "This organization may have other members, but your current permissions only allow "
+            "This organization may have other members, but your permissions only allow "
             "you to view your own membership details.",
         )
 
@@ -1280,6 +1373,53 @@ class TestPortfolio(WebTest):
         requests_page = self.client.get(reverse("no-portfolio-requests"), follow=True)
 
         self.assertContains(requests_page, "You don’t have access to domain requests.")
+
+    @less_console_noise_decorator
+    def test_no_access_pages_display_existing_org_admin(self):
+        """Both no-access pages list the organization's admins."""
+        UserPortfolioPermission.objects.create(
+            user=self.user,
+            portfolio=self.portfolio,
+            roles=[UserPortfolioRoleChoices.ORGANIZATION_MEMBER],
+        )
+        admin = User.objects.create_user(
+            username="org_admin",
+            email="admin@example.com",
+        )
+        UserPortfolioPermission.objects.create(
+            user=admin,
+            portfolio=self.portfolio,
+            roles=[UserPortfolioRoleChoices.ORGANIZATION_ADMIN],
+        )
+
+        self.client.force_login(self.user)
+        self.set_session_portfolio()
+
+        for url_name in ("no-portfolio-domains", "no-portfolio-requests"):
+            with self.subTest(page=url_name):
+                response = self.client.get(reverse(url_name))
+
+                self.assertContains(response, "admin@example.com")
+                self.assertNotContains(response, "This organization has no org admins.")
+
+    @less_console_noise_decorator
+    def test_no_access_pages_without_org_admin(self):
+        """Both no-access pages direct users to support when no admin exists."""
+        UserPortfolioPermission.objects.create(
+            user=self.user,
+            portfolio=self.portfolio,
+            roles=[UserPortfolioRoleChoices.ORGANIZATION_MEMBER],
+        )
+
+        self.client.force_login(self.user)
+        self.set_session_portfolio()
+
+        for url_name in ("no-portfolio-domains", "no-portfolio-requests"):
+            with self.subTest(page=url_name):
+                response = self.client.get(reverse(url_name))
+
+                self.assertContains(response, "This organization has no org admins.")
+                self.assertContains(response, 'href="mailto:help@get.gov"')
 
     @less_console_noise_decorator
     def test_main_nav_when_user_has_no_permissions(self):

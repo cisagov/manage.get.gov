@@ -26,13 +26,15 @@
     {# To display default styling for sub-header text and organization information in organization overview #}
       {% if sub_header_text == 'Organization admins' %}  
         <h4 class="margin-bottom-1 margin-top-2">{{ sub_header_text }}</h4>  
-        <ul class="usa-list margin-top-1">
-          {% for admin in portfolio_admins %}
-            <li>{{ admin.get_full_name|default:admin.username }}</li>
-          {% empty %}
-            <li>No admins assigned.</li>
-          {% endfor %}
-        </ul>
+        {% if portfolio_admins %}
+          <ul class="usa-list margin-top-1">
+            {% for admin in portfolio_admins %}
+              <li>{{ admin.get_full_name|default:admin.username }}</li>
+            {% endfor %}
+          </ul>
+        {% else %}
+        <p>This organization has no admins. To designate one, email <a href="mailto:help@get.gov" class="usa-link">help@get.gov</a>.</p>
+        {% endif %}
         <h4 class="margin-bottom-1 margin-top-2">Organization information</h4>
           {% if organization_type and federal_type %}
             <div class="usa-prose">Organization type: {{ organization_type }} - {{ federal_type }}</div>
