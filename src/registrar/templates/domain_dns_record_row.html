@@ -58,6 +58,7 @@
                 hx-include="#delete-submit-{{ dns_record.id }} input"
                 hx-target="closest tr"
                 hx-swap="outerHTML"
+                hx-sync="this:drop"
                 id="delete-submit-{{ dns_record.id }}"
                 class="display-none"
                 aria-hidden="true"
