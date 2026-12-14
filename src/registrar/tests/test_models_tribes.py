@@ -104,23 +104,38 @@ class TestTribeDropdownOptions(TestCase):
         """
         * True once the tribe on the request has a Portfolio
         * The two tables are checked separately, so a federal portfolio
-        doesn't make a state tribe look taken
+        doesn't make a state tribe look taken and vice versa
         """
-        federal_tribe = FederalTribe.objects.create(tribe_full_name="Mmmmm Nation")
+        federal_tribe = FederalTribe.objects.create(tribe_full_name="Ffffff Tribe")
+        state_tribe = StateTribe.objects.create(tribe_name="Sssss Tribe")
 
-        request = DomainRequest.objects.create(
+        federal_request = DomainRequest.objects.create(
             requester=self.user,
             organization_type=DomainRequest.OrganizationChoices.TRIBAL,
             federal_tribe=federal_tribe,
         )
-        self.assertFalse(request.tribe_has_portfolio())
+        state_request = DomainRequest.objects.create(
+            requester=self.user,
+            organization_type=DomainRequest.OrganizationChoices.TRIBAL,
+            state_tribe=state_tribe,
+        )
+        self.assertFalse(federal_request.tribe_has_portfolio())
+        self.assertFalse(state_request.tribe_has_portfolio())
 
         Portfolio.objects.create(
             requester=self.user,
             organization_type=DomainRequest.OrganizationChoices.TRIBAL,
             federal_tribe=federal_tribe,
         )
-        self.assertTrue(request.tribe_has_portfolio())
+        self.assertTrue(federal_request.tribe_has_portfolio())
+        self.assertFalse(state_request.tribe_has_portfolio())
+
+        Portfolio.objects.create(
+            requester=self.user,
+            organization_type=DomainRequest.OrganizationChoices.TRIBAL,
+            state_tribe=state_tribe,
+        )
+        self.assertTrue(state_request.tribe_has_portfolio())
 
     @less_console_noise_decorator
     def test_tribe_has_portfolio_is_false_with_no_tribe(self):

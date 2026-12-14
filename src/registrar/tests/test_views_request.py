@@ -22,6 +22,7 @@ from registrar.models import (
     Portfolio,
     UserPortfolioPermission,
     FederalTribe,
+    StateTribe,
 )
 from registrar.views.domain_request import DomainRequestWizard, Step
 
@@ -50,19 +51,31 @@ class DomainRequestTests(TestWithUser, WebTest):
         self.app.set_user(self.user.username)
         self.TITLES = DomainRequestWizard.REGULAR_TITLES
 
-    def _blocked_tribal_request(self):
+    def _blocked_tribal_request(self, state=False):
         """A Tribal domain request for a Tribe already has a Portfolio"""
-        tribe = FederalTribe.objects.create(tribe_full_name="Hasaportfolio Tribe")
-        Portfolio.objects.create(
-            requester=self.user,
-            organization_type=DomainRequest.OrganizationChoices.TRIBAL,
-            federal_tribe=tribe,
-        )
         domain_request = completed_domain_request(
             user=self.user,
             organization_type=DomainRequest.OrganizationChoices.TRIBAL,
         )
-        domain_request.federal_tribe = tribe
+
+        # A request can only point at one tribe, so pick the table
+        if state:
+            tribe = StateTribe.objects.create(tribe_name="State Tribe")
+            Portfolio.objects.create(
+                requester=self.user,
+                organization_type=DomainRequest.OrganizationChoices.TRIBAL,
+                state_tribe=tribe,
+            )
+            domain_request.state_tribe = tribe
+        else:
+            tribe = FederalTribe.objects.create(tribe_full_name="Federal Tribe")
+            Portfolio.objects.create(
+                requester=self.user,
+                organization_type=DomainRequest.OrganizationChoices.TRIBAL,
+                federal_tribe=tribe,
+            )
+            domain_request.federal_tribe = tribe
+
         domain_request.save()
         return domain_request
 
@@ -2431,24 +2444,21 @@ class DomainRequestTests(TestWithUser, WebTest):
         * A Tribe that already has a Portfolio and ends the request
         * Save and continue goes to the limited page instead of the next step
         """
-        tribe = FederalTribe.objects.create(tribe_full_name="Mmmmm Nation")
-        Portfolio.objects.create(
-            requester=self.user,
-            organization_type=DomainRequest.OrganizationChoices.TRIBAL,
-            federal_tribe=tribe,
-        )
-        domain_request = completed_domain_request(
-            user=self.user,
-            organization_type=DomainRequest.OrganizationChoices.TRIBAL,
-        )
+        for label, is_state, checkbox, field in [
+            ("federal", False, "federally_recognized_tribe", "federal_tribe"),
+            ("state", True, "state_recognized_tribe", "state_tribe"),
+        ]:
+            with self.subTest(tribe=label):
+                domain_request = self._blocked_tribal_request(state=is_state)
+                tribe = domain_request.state_tribe if is_state else domain_request.federal_tribe
 
-        page = self.app.get(
-            reverse("domain-request:tribal_government", kwargs={"domain_request_pk": domain_request.pk})
-        )
-        form = page.forms[0]
-        form["tribal_government-federally_recognized_tribe"] = True
-        form["tribal_government-federal_tribe"] = tribe.pk
-        result = form.submit("submit_button", value="next")
+                page = self.app.get(
+                    reverse("domain-request:tribal_government", kwargs={"domain_request_pk": domain_request.pk})
+                )
+                form = page.forms[0]
+                form[f"tribal_government-{checkbox}"] = True
+                form[f"tribal_government-{field}"] = tribe.pk
+                result = form.submit("submit_button", value="next")
 
         self.assertIn("/tribal_government/limited/", result.headers["Location"])
 
@@ -2509,25 +2519,30 @@ class DomainRequestTests(TestWithUser, WebTest):
         * Back and Exit buttons/ability
         * Sidebar stops after Tribal government
         """
-        domain_request = self._blocked_tribal_request()
+        for label, is_state, tribe_name in [
+            ("federal", False, "Federal Tribe"),
+            ("state", True, "State Tribe"),
+        ]:
+            with self.subTest(tribe=label):
+                domain_request = self._blocked_tribal_request(state=is_state)
 
-        page = self.app.get(
-            reverse(
-                "domain-request:tribal_government_limited",
-                kwargs={"domain_request_pk": domain_request.pk},
-            )
-        )
+                page = self.app.get(
+                    reverse(
+                        "domain-request:tribal_government_limited",
+                        kwargs={"domain_request_pk": domain_request.pk},
+                    )
+                )
 
-        self.assertEqual(page.status_code, 200)
-        self.assertContains(page, "Hasaportfolio Tribe")
-        self.assertContains(page, "are limited because they already have a .gov domain")
-        self.assertContains(page, "Exit request form")
+                self.assertEqual(page.status_code, 200)
+                self.assertContains(page, tribe_name)
+                self.assertContains(page, "are limited because they already have a .gov domain")
+                self.assertContains(page, "Exit request form")
 
-        # Sidebar shows the two steps they got through, and none after
-        self.assertContains(page, "Type of organization")
-        self.assertContains(page, "Tribal government")
-        self.assertNotContains(page, "Senior official")
-        self.assertNotContains(page, "Review and submit your domain request")
+                # Sidebar shows the two steps they got through, and none after
+                self.assertContains(page, "Type of organization")
+                self.assertContains(page, "Tribal government")
+                self.assertNotContains(page, "Senior official")
+                self.assertNotContains(page, "Review and submit your domain request")
 
     @override_flag("is_embd_tribal", active=False)
     @less_console_noise_decorator
