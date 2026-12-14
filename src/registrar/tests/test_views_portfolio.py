@@ -970,7 +970,7 @@ class TestPortfolio(WebTest):
         response = self.client.get(reverse("members"))
 
         self.assertContains(response, "To make changes to your role")
-        self.assertNotContains(response, "This organization has no org admins.")
+        self.assertNotContains(response, "This organization has no admins.")
 
     @less_console_noise_decorator
     def test_self_view_members_page_without_org_admin(self):
@@ -986,7 +986,7 @@ class TestPortfolio(WebTest):
         self.set_session_portfolio()
         response = self.client.get(reverse("members"))
 
-        self.assertContains(response, "This organization has no org admins.")
+        self.assertContains(response, "This organization has no admins.")
         self.assertContains(response, 'href="mailto:help@get.gov"')
         self.assertNotContains(response, "To make changes to your role")
 
@@ -1400,7 +1400,7 @@ class TestPortfolio(WebTest):
                 response = self.client.get(reverse(url_name))
 
                 self.assertContains(response, "admin@example.com")
-                self.assertNotContains(response, "This organization has no org admins.")
+                self.assertNotContains(response, "This organization has no admins.")
 
     @less_console_noise_decorator
     def test_no_access_pages_without_org_admin(self):
@@ -1418,7 +1418,7 @@ class TestPortfolio(WebTest):
             with self.subTest(page=url_name):
                 response = self.client.get(reverse(url_name))
 
-                self.assertContains(response, "This organization has no org admins.")
+                self.assertContains(response, "This organization has no admins.")
                 self.assertContains(response, 'href="mailto:help@get.gov"')
 
     @less_console_noise_decorator
