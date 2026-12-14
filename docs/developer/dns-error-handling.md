@@ -289,12 +289,12 @@ GET logs-app*/_mapping
 
 The path a DNS log line travels from our code to a searchable field in OpenSearch:
 
-1. **The service logs once.** `CloudflareService` (via the `_typed_dns_error` helper) calls `logger.exception(...)` at the point of failure with DNS-specific `extra={"upstream_status": ..., "error_code": ..., ...}` and raises the typed `DnsHostingError`.
+1. **The service logs once.** `CloudflareService` (via the `_typed_dns_error` helper) calls `logger.error(...)` at the point of failure with DNS-specific `extra={"upstream_status": ..., "error_code": ..., ...}` and raises the typed `DnsHostingError`.
 
 2. **`JsonFormatter` emits one JSON document per log line** ([`src/registrar/config/settings.py`](../../src/registrar/config/settings.py)). Beyond Python's defaults (`timestamp`, `level`, `name`, `lineno`, `message`), every line carries:
     - **DNS fields** from `extra={}` — `upstream_status`, `error_code`, `cf_ray`, `zone_id`, `cf_error_code`, `cf_error_message`, etc.
     - **Request context** from ContextVars — `user_email`, `ip_address`, `request_path`, `request_id`. `user_email` / `ip_address` default to `"Anonymous"` / `"Unknown IP"` outside production.
-    - `exception` — full traceback, only when `logger.exception(...)` is used on the upstream.
+    - `exception` — full traceback, only when `logger.error(..., exc_info=True)` is used (currently for `DnsHostingErrorCodes.UNKNOWN` errors only).
 
 3. **Cloud.gov forwards stdout** into the `logs-app*` OpenSearch indices and wraps our JSON under a top-level `app` object. So `error_code` becomes `app.error_code`, `request_id` becomes `app.request_id`, etc. **OpenSearch queries need the `app.` prefix.**
 
