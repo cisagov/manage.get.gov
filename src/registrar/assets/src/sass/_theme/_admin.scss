@@ -921,6 +921,11 @@ caption.text-bold {
     }
 }
 
+#portfolio_form input[readonly] {
+    background-color: var(--darkened-bg);
+    color: var(--body-quiet-color);
+}
+
 .max-full {
     width: 100% !important;
 }

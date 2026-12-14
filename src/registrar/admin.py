@@ -1315,7 +1315,7 @@ class TribalPortfolioAdminForm(forms.ModelForm):
                 selected_tribe_name = str(tribe)
                 self.instance.organization_name = selected_tribe_name
             else:
-                self.instance.organization_name = ""
+                self.instance.organization_name = None
 
             if "organization_name" in self.fields:
                 cleaned_data["organization_name"] = self.instance.organization_name
