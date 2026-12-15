@@ -1,6 +1,7 @@
 from datetime import datetime
 from django.utils import timezone
 from django.test import TestCase, RequestFactory, Client, override_settings
+from django.forms import modelform_factory
 from django.contrib.admin.sites import AdminSite
 from registrar import models
 from registrar.utility.constants import BranchChoices
@@ -34,6 +35,7 @@ from registrar.admin import (
     TransitionDomainAdmin,
     UserGroupAdmin,
     PortfolioAdmin,
+    TribalPortfolioAdminForm,
     SuborganizationAdmin,
 )
 from registrar.models import (
@@ -56,6 +58,8 @@ from registrar.models import (
     UserPortfolioPermission,
     UserDomainRole,
     SeniorOfficial,
+    FederalTribe,
+    StateTribe,
     PortfolioInvitation,
     VerifiedByStaff,
 )
@@ -4533,6 +4537,112 @@ class TestUserGroupAdmin(TestCase):
         self.assertContains(response, "Show more")
 
 
+class TestTribalPortfolioAdminForm(TestCase):
+
+    @less_console_noise_decorator
+    def test_select_federal_tribe(self):
+        portfolio = Portfolio.objects.create(requester=create_user(), organization_name="Previous organization name")
+        tribe = FederalTribe.objects.create(
+            tribe_full_name="The Slim Tribe",
+            address_line1="123 Main St",
+            address_line2="",
+            city="Test",
+            state_territory="FL",
+            zipcode="33776",
+        )
+
+        # admin.py does this with the fieldset, we do it here manually
+        form_class = modelform_factory(
+            Portfolio,
+            form=TribalPortfolioAdminForm,
+            fields=[
+                "organization_type",
+                "tribe",
+                "organization_name",
+                "address_line1",
+                "address_line2",
+                "city",
+                "state_territory",
+                "zipcode",
+                "urbanization",
+            ],
+        )
+        form = form_class(
+            instance=portfolio,
+            data={
+                "organization_type": "tribal",
+                "tribe": f"federal:{tribe.pk}",
+                "organization_name": "Previous organization name",
+            },
+        )
+
+        self.assertTrue(form.is_valid(), form.errors)
+        form.save()
+        portfolio.refresh_from_db()
+
+        self.assertEqual(portfolio.federal_tribe, tribe)
+        self.assertIsNone(portfolio.state_tribe)
+        self.assertEqual(portfolio.organization_name, "The Slim Tribe")
+        self.assertEqual(portfolio.address_line1, "123 Main St")
+        self.assertIsNone(portfolio.address_line2)
+        self.assertEqual(portfolio.city, "Test")
+        self.assertEqual(portfolio.state_territory, "FL")
+        self.assertEqual(portfolio.zipcode, "33776")
+        self.assertEqual(form.tribe_recognition_label, "Federally recognized tribe")
+        self.assertEqual(form.tribe_recognition_value, "Yes")
+
+    @less_console_noise_decorator
+    def test_select_state_tribe(self):
+        portfolio = Portfolio.objects.create(requester=create_user(), organization_name="Previous organization name")
+        tribe = StateTribe.objects.create(
+            tribe_name="The Shady Tribe",
+            address_line1="123 Main St",
+            city="Other Test",
+            state_territory="CA",
+            zipcode="94102",
+        )
+
+        # admin.py does this with the fieldset, we do it here manually
+        form_class = modelform_factory(
+            Portfolio,
+            form=TribalPortfolioAdminForm,
+            fields=[
+                "organization_type",
+                "tribe",
+                "organization_name",
+                "address_line1",
+                "address_line2",
+                "city",
+                "state_territory",
+                "zipcode",
+                "urbanization",
+            ],
+        )
+        form = form_class(
+            instance=portfolio,
+            data={
+                "organization_type": "tribal",
+                "tribe": f"state:{tribe.pk}",
+                "organization_name": "Previous organization name",
+            },
+        )
+
+        self.assertTrue(form.is_valid(), form.errors)
+        form.save()
+        portfolio.refresh_from_db()
+
+        self.assertEqual(portfolio.state_tribe, tribe)
+        self.assertIsNone(portfolio.federal_tribe)
+        self.assertEqual(portfolio.organization_name, "The Shady Tribe")
+        self.assertEqual(portfolio.address_line1, "123 Main St")
+        self.assertIsNone(portfolio.address_line2)
+        self.assertEqual(portfolio.city, "Other Test")
+        self.assertEqual(portfolio.state_territory, "CA")
+        self.assertEqual(portfolio.zipcode, "94102")
+        self.assertEqual(form.tribe_recognition_label, "State recognized tribe")
+        self.assertEqual(form.tribe_recognition_value, "Yes")
+
+
 class TestPortfolioAdmin(TestCase):
     @classmethod
     def setUpClass(cls):
@@ -4662,6 +4772,40 @@ class TestPortfolioAdmin(TestCase):
         self.assertNotContains(response, "closelink")
         self.assertContains(response, "Save")
         self.assertContains(response, "Delete")
+
+    @override_flag("is_embd_tribal", active=True)
+    @less_console_noise_decorator
+    def test_tribal_portfolio_change(self):
+        """Verify the saved tribe, recognition, and edit/view controls in portfolio admin."""
+        tribe = FederalTribe.objects.create(tribe_full_name="The Slim Tribe")
+        self.portfolio.organization_type = Portfolio.OrganizationChoices.TRIBAL
+        self.portfolio.federal_tribe = tribe
+        self.portfolio.save()
+
+        self.client.force_login(self.superuser)
+        response = self.client.get(reverse("admin:registrar_portfolio_change", args=[self.portfolio.id]))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, tribe.tribe_full_name)
+        self.assertContains(response, "id_tribe")
+        self.assertContains(response, "change_id_tribe_federal")
+        self.assertContains(response, "view_id_tribe_federal")
+        self.assertContains(response, "Federally recognized tribe")
+
+    @override_flag("is_embd_tribal", active=False)
+    @less_console_noise_decorator
+    def test_tribal_portfolio_change_flag_off(self):
+        """Keep the normal portfolio fields when the tribal flag is off."""
+        self.portfolio.organization_type = Portfolio.OrganizationChoices.TRIBAL
+        self.portfolio.save()
+
+        self.client.force_login(self.superuser)
+        response = self.client.get(reverse("admin:registrar_portfolio_change", args=[self.portfolio.id]))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "id_tribe")
+        self.assertNotContains(response, "field-tribe_recognition")
+        self.assertContains(response, "id_organization_name")
 
     @less_console_noise_decorator
     def test_omb_analyst_filter_feb_portfolios(self):
