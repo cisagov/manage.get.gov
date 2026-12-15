@@ -1248,10 +1248,12 @@ class PortfolioAddMemberView(DetailView, FormMixin):
         if not request.user.has_edit_members_portfolio_permission(portfolio):
             raise PermissionDenied
 
-        # portfolio not submitted with form, so override the value
+        # always use portfolio in session
         data = request.POST.copy()
-        if not data.get("portfolio"):
-            data["portfolio"] = portfolio
+        data["portfolio"] = portfolio
+        logging.info("PORTFOLIO")
+        logging.info(portfolio)
+
         # Pass the modified data to the form
         form = portfolioForms.PortfolioNewMemberForm(data)
 
