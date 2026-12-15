@@ -30,6 +30,8 @@ applications:
     # VERSION INFO 
     GIT_BRANCH: ((GIT_BRANCH))
     GIT_COMMIT_SHA: ((GIT_COMMIT_SHA))
+    # MOCK APIS
+    DNS_MOCK_EXTERNAL_APIS: True
   routes:
     - route: getgov-ad.app.cloud.gov
   services:
