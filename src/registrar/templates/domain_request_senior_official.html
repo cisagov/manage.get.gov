@@ -2,19 +2,20 @@
 {% load field_helpers url_helpers %}
 
 {% block form_instructions %}
-  <h2 class="margin-bottom-05">
-    Who is the senior official for your organization?
-  </h2>
 
   {% if not is_federal %}
-  <p>Your senior official is a person within your organization who can authorize your domain request. This person must be in a role of significant, executive responsibility within the organization.</p>
+  <p>A senior official must authorize your domain request. This person must be in a role of significant, executive responsibility within the organization. </p>
   {% endif %}
+
 
   <div class="so_example">
     {% include "includes/so_example.html" %}
   </div>
-
-<p>Let this person know they might be contacted by our team. If they're unavailable, we may attempt to verify your request with another official at your organization.</p>
+<p>As part of our review, we may require authorization by a different official than the one you share with us.</p>
+ <h2 class="margin-bottom-05">
+    Which senior official authorized your domain request?
+  </h2>
+<p>Let this person know they might be contacted by our team.</p>
 
 {% endblock %}
 
