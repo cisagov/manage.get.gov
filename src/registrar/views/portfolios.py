@@ -40,7 +40,7 @@ from registrar.utility.email_invitations import (
     send_portfolio_invitation_remove_email,
     send_portfolio_member_permission_remove_email,
     send_portfolio_member_permission_update_email,
-    send_portfolio_update_emails_to_portfolio_admins
+    send_portfolio_update_emails_to_portfolio_admins,
 )
 from registrar.utility.errors import MissingEmailError
 from registrar.utility.errors import InvitationError
@@ -52,7 +52,6 @@ from django.db import IntegrityError
 from registrar.utility.waffle import flag_is_active_for_user
 
 from registrar.views.utility.invitation_helper import get_org_membership
-
 
 logger = logging.getLogger(__name__)
 

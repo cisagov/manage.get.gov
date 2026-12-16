@@ -49,8 +49,7 @@ class DomainInvitation(TimeStampedModel):
         protected=True,  # can't alter state except through transition methods!
     )
 
-    @staticmethod
-    def default_expire_date():
+    def default_expire_date():  # type: ignore[misc]
         return timezone.localdate() + timedelta(days=30)
 
     expire_dt = models.DateTimeField(null=False, blank=False, default=default_expire_date)

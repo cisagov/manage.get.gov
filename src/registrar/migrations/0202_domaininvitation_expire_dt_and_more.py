@@ -6,11 +6,7 @@ import registrar.models.portfolio_invitation
 import registrar.models.user_domain_role
 import registrar.models.user_portfolio_permission
 from django.db import migrations, models
-from django.utils import timezone
-from datetime import timedelta
 
-def calculate_expire_date():
-    return timezone.localdate() + timedelta(days=30)
 
 class Migration(migrations.Migration):
 
@@ -22,25 +18,25 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name="domaininvitation",
             name="expire_dt",
-            field=models.DateTimeField(default=calculate_expire_date),
+            field=models.DateTimeField(default=registrar.models.domain_invitation.DomainInvitation.default_expire_date),
         ),
         migrations.AddField(
             model_name="portfolioinvitation",
             name="expire_dt",
             field=models.DateTimeField(
-                default=calculate_expire_date
+                default=registrar.models.portfolio_invitation.PortfolioInvitation.default_expire_date
             ),
         ),
         migrations.AddField(
             model_name="userdomainrole",
             name="expire_dt",
-            field=models.DateTimeField(default=calculate_expire_date),
+            field=models.DateTimeField(default=registrar.models.user_domain_role.UserDomainRole.default_expire_date),
         ),
         migrations.AddField(
             model_name="userportfoliopermission",
             name="expire_dt",
             field=models.DateTimeField(
-                default=calculate_expire_date
+                default=registrar.models.user_portfolio_permission.UserPortfolioPermission.default_expire_date
             ),
         ),
         migrations.AlterField(

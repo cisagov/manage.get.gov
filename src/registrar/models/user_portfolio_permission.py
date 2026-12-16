@@ -125,8 +125,7 @@ class UserPortfolioPermission(TimeStampedModel):
 
     revocation_reason = models.TextField(null=True, blank=True)
 
-    @staticmethod
-    def default_expire_date():
+    def default_expire_date():  # type: ignore[misc]
         return timezone.localdate() + timedelta(days=30)
 
     expire_dt = models.DateTimeField(null=False, blank=False, default=default_expire_date)
