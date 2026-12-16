@@ -49,6 +49,7 @@ class DomainInvitation(TimeStampedModel):
         protected=True,  # can't alter state except through transition methods!
     )
 
+    @staticmethod
     def default_expire_date():
         return timezone.localdate() + timedelta(days=30)
 

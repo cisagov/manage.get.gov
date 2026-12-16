@@ -44,14 +44,14 @@ class Command(BaseCommand):
         target_type = options.get("target_type", None)
 
         if not target_type:
-            self.clean_up_domain_invitations(dry_run)
-            self.clean_up_portfolio_invitations(dry_run)
+            self.clean_up_expired_domain_invitations(dry_run)
+            self.clean_up_expired_portfolio_invitations(dry_run)
 
         else:
             if target_type == "domain":
-                self.clean_up_domain_invitations(dry_run)
+                self.clean_up_expired_domain_invitations(dry_run)
             elif target_type == "portfolio":
-                self.clean_up_portfolio_invitations(dry_run)
+                self.clean_up_expired_portfolio_invitations(dry_run)
 
     def clean_up_expired_domain_invitations(self, dry_run):
         expired_user_domain_roles = UserDomainRole.objects.filter(
