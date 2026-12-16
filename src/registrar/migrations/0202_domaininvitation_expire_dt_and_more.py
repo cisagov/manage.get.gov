@@ -9,8 +9,8 @@ from django.db import migrations, models
 from django.utils import timezone
 from datetime import timedelta
 
-def default_expire_date():
-        return timezone.localdate() + timedelta(days=30)
+def calculate_expire_date():
+    return timezone.localdate() + timedelta(days=30)
 
 class Migration(migrations.Migration):
 
@@ -22,25 +22,25 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name="domaininvitation",
             name="expire_dt",
-            field=models.DateTimeField(default=default_expire_date),
+            field=models.DateTimeField(default=calculate_expire_date),
         ),
         migrations.AddField(
             model_name="portfolioinvitation",
             name="expire_dt",
             field=models.DateTimeField(
-                default=default_expire_date
+                default=calculate_expire_date
             ),
         ),
         migrations.AddField(
             model_name="userdomainrole",
             name="expire_dt",
-            field=models.DateTimeField(default=default_expire_date),
+            field=models.DateTimeField(default=calculate_expire_date),
         ),
         migrations.AddField(
             model_name="userportfoliopermission",
             name="expire_dt",
             field=models.DateTimeField(
-                default=default_expire_date
+                default=calculate_expire_date
             ),
         ),
         migrations.AlterField(
