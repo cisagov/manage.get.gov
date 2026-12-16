@@ -7,13 +7,13 @@ You can view this organization on the .gov registrar <{{ manage_url }}>.
 
 ----------------------------------------------------------------
 {% if not requested_user %}
-Log in to the .gov registrar <https://manage.get.gov> to accept the invite. If the 
+Log in to the .gov registrar {{ manage_url }} to accept the invite. If the 
 invitation is not accepted within 30 days, it will expire.
 
 This invitation will expire on {{ date_of_expiration }}
 
 {% else %}
-You can view this organization on the .gov registrar <https://manage.get.gov>.
+You can view this organization on the .gov registrar {{ manage_url }}.
 {% endif %}
 
 NEED ASSISTANCE?

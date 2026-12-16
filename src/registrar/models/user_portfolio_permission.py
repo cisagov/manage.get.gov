@@ -125,7 +125,10 @@ class UserPortfolioPermission(TimeStampedModel):
 
     revocation_reason = models.TextField(null=True, blank=True)
 
-    expire_dt = models.DateTimeField(null=True, blank=True, default=timezone.localdate() + timedelta(days=30))
+    def default_expire_date():
+        return timezone.localdate() + timedelta(days=30)
+
+    expire_dt = models.DateTimeField(null=False, blank=False, default=default_expire_date)
 
     # End Invitation fields
     def save(self, *args, **kwargs):

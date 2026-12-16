@@ -3220,11 +3220,11 @@ class PortfolioInvitationAdmin(BaseInvitationAdmin):
                     user__email__iexact=requested_email, portfolio=portfolio, user__email__isnull=False
                 ).exists()
 
-                invitation_exists = (
-                    PortfolioInvitation.objects.filter(email__iexact=requested_email, portfolio=portfolio)
-                    .exclude(status=PortfolioInvitation.PortfolioInvitationStatus.RETRIEVED)
-                    .exists()
-                )
+                invitation_exists = PortfolioInvitation.objects.filter(
+                    email__iexact=requested_email,
+                    portfolio=portfolio,
+                    status=PortfolioInvitation.PortfolioInvitationStatus.INVITED,
+                ).exists()
                 if not permission_exists and not invitation_exists:
                     # if permission does not exist and invitation
                     # does not exist for a user with requested_email, send email

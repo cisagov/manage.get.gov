@@ -80,7 +80,10 @@ class PortfolioInvitation(TimeStampedModel):
         protected=True,  # can't alter state except through transition methods!
     )
 
-    expire_dt = models.DateTimeField(null=True, blank=True, default=timezone.localdate() + timedelta(days=30))
+    def default_expire_date():
+        return timezone.localdate() + timedelta(days=30)
+
+    expire_dt = models.DateTimeField(null=False, blank=False, default=default_expire_date)
 
     def __str__(self):
         return f"Invitation for {self.email} on {self.portfolio} is {self.status}"

@@ -53,74 +53,70 @@ class Command(BaseCommand):
             elif target_type == "portfolio":
                 self.clean_up_portfolio_invitations(dry_run)
 
-    def clean_up_domain_invitations(self, dry_run):
-        expired_invitations = UserDomainRole.objects.filter(
+    def clean_up_expired_domain_invitations(self, dry_run):
+        expired_user_domain_roles = UserDomainRole.objects.filter(
             status=UserDomainRole.Status.INVITED, expire_dt__lte=timezone.now()
         )
 
-        expired_legacy_invitations = DomainInvitation.objects.filter(
+        expired_domain_invitations = DomainInvitation.objects.filter(
             status=DomainInvitation.DomainInvitationStatus.INVITED, expire_dt__lte=timezone.now()
         )
 
         logger.info(
-            f"Found {expired_invitations.count() + expired_legacy_invitations.count()} expired Domain invitations"
+            f"Found {expired_user_domain_roles.count() + expired_domain_invitations.count()} expired Domain invitations"
         )
-        if expired_invitations:
+        if expired_user_domain_roles:
             if not dry_run:
-                for invitation in expired_invitations:
+                for invitation in expired_user_domain_roles:
                     invitation.status = UserDomainRole.Status.EXPIRED
-                UserDomainRole.objects.bulk_update(expired_invitations, ["status"])
-                logger.info(f"Updated {expired_invitations.count()} Domain invitation(s) to expired status")
+                UserDomainRole.objects.bulk_update(expired_user_domain_roles, ["status"])
+                logger.info(f"Updated {expired_user_domain_roles.count()} Domain invitation(s) to expired status")
             else:
-                logger.info("Expired Domain Invitations:")
-                for invitation in expired_invitations:
-                    logger.info(f"{invitation.user.email}")
+                logger.info("Expired Domain Invitations count: " + expired_user_domain_roles.count())
 
-        if expired_legacy_invitations:
+        if expired_domain_invitations:
             if not dry_run:
-                for invitation in expired_legacy_invitations:
+                for invitation in expired_domain_invitations:
                     invitation.update_expired_status()
-                DomainInvitation.objects.bulk_update(expired_legacy_invitations, ["status"])
+                DomainInvitation.objects.bulk_update(expired_domain_invitations, ["status"])
                 logger.info(
-                    f"Updated {expired_legacy_invitations.count()} legacy Domain invitation(s) to expired status"
+                    f"Updated {expired_domain_invitations.count()} legacy Domain invitation(s) to expired status"
                 )
             else:
-                logger.info("Expired legacy Domain Invitations:")
-                for invitation in expired_legacy_invitations:
-                    logger.info(f"{invitation.user.email}")
+                logger.info("Expired legacy Domain Invitations count: " + expired_domain_invitations.count())
 
-    def clean_up_portfolio_invitations(self, dry_run):
-        expired_invitations = UserPortfolioPermission.objects.filter(
+    def clean_up_expired_portfolio_invitations(self, dry_run):
+        expired_user_portfolio_permissions = UserPortfolioPermission.objects.filter(
             status=UserPortfolioPermission.Status.INVITED, expire_dt__lte=timezone.now()
         )
 
-        expired_legacy_invitations = PortfolioInvitation.objects.filter(
+        expired_portfolio_invitations = PortfolioInvitation.objects.filter(
             status=PortfolioInvitation.PortfolioInvitationStatus.INVITED, expire_dt__lte=timezone.now()
         )
 
         logger.info(
-            f"Found {expired_invitations.count() + expired_legacy_invitations.count()} expired Portfolio invitations"
+            f"Found {expired_user_portfolio_permissions.count() + expired_portfolio_invitations.count()} "
+            + "expired Portfolio invitations"
         )
-        if expired_invitations:
-            if not dry_run:
-                for invitation in expired_invitations:
-                    invitation.status = UserPortfolioPermission.Status.EXPIRED
-                UserPortfolioPermission.objects.bulk_update(expired_invitations, ["status"])
-                logger.info(f"Updated {expired_invitations.count()} Portfolio invitation(s) to expired status")
-            else:
-                logger.info("Expired Domain Invitations:")
-                for invitation in expired_invitations:
-                    logger.info(f"{invitation.user.email}")
 
-        if expired_legacy_invitations:
+        if expired_user_portfolio_permissions:
             if not dry_run:
-                for invitation in expired_legacy_invitations:
-                    invitation.update_expired_status()
-                PortfolioInvitation.objects.bulk_update(expired_legacy_invitations, ["status"])
+                for invitation in expired_user_portfolio_permissions:
+                    invitation.status = UserPortfolioPermission.Status.EXPIRED
+                UserPortfolioPermission.objects.bulk_update(expired_user_portfolio_permissions, ["status"])
                 logger.info(
-                    f"Updated {expired_legacy_invitations.count()} legacy Portfolio invitation(s) to expired status"
+                    f"Updated {expired_user_portfolio_permissions.count()} Portfolio invitation(s) to expired status"
                 )
             else:
-                logger.info("Expired legacy Portfolio Invitations:")
-                for invitation in expired_legacy_invitations:
-                    logger.info(f"{invitation.user.email}")
+                logger.info("Expired Portfolio Invitations count: " + expired_user_portfolio_permissions.count())
+
+        if expired_portfolio_invitations:
+            if not dry_run:
+                for invitation in expired_portfolio_invitations:
+                    invitation.update_expired_status()
+                PortfolioInvitation.objects.bulk_update(expired_portfolio_invitations, ["status"])
+                logger.info(
+                    f"Updated {expired_portfolio_invitations.count()} legacy Portfolio invitation(s) to expired status"
+                )
+            else:
+                logger.info("Expired legacy Portfolio Invitations count: " + expired_portfolio_invitations.count())

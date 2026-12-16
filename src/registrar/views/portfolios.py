@@ -896,6 +896,7 @@ class PortfolioInvitedMemberDomainsEditView(DetailView, View):
             # Update existing invitations from CANCELED to INVITED
             existing_invitations = DomainInvitation.objects.filter(domain__in=added_domains, email__iexact=email)
             existing_invitations.update(status=DomainInvitation.DomainInvitationStatus.INVITED)
+            existing_invitations.update(expire_dt=DomainInvitation.default_expire_date())
 
             # Determine which domains need new invitations
             existing_domain_ids = existing_invitations.values_list("domain_id", flat=True)
