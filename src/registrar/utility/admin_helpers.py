@@ -1,4 +1,5 @@
 from registrar.models.domain_request import DomainRequest
+from registrar.models import FederalTribe, StateTribe
 from django.conf import settings
 from django.template.loader import get_template
 from django.utils.html import format_html
@@ -101,6 +102,71 @@ def get_field_links_as_list(
     else:
         links = "".join(links)
         return format_html(f'<ul class="add-list-reset">{links}</ul>') if links else msg_for_none
+
+
+def get_tribe_choices():
+    """Build the combined federal and state tribe choices used by admin, for is_embd_tribal waffle flag."""
+    choices = [("", "---------")]
+    tribe_groups = [
+        ("federal", "Federally recognized tribes", FederalTribe),
+        ("state", "State recognized tribes", StateTribe),
+    ]
+    for tribe_type, group_label, tribe_model in tribe_groups:
+        options = []
+        for tribe_record in tribe_model.get_dropdown_options():
+            submitted_value = f"{tribe_type}:{tribe_record['id']}"
+            visible_name = tribe_record["name"]
+            options.append((submitted_value, visible_name))
+        choices.append((group_label, options))
+    return choices
+
+
+def set_tribe_related_widgets(model_admin, request, widget):
+    """Reuse the widgets for tribal pencil/eye controls. DomainRequestAdmin and PortfolioAdmin share this setup."""
+    widget.related_widgets = {}
+    tribe_fields = [
+        ("federal", "federal_tribe"),
+        ("state", "state_tribe"),
+    ]
+    for tribe_type, field_name in tribe_fields:
+        db_field = model_admin.model._meta.get_field(field_name)
+        # Permissions are checked in the following call (change/view)
+        related_field = model_admin.formfield_for_dbfield(db_field, request)
+        related_widget = related_field.widget
+        related_widget.can_add_related = False
+        related_widget.can_delete_related = False
+        related_widget.widget.attrs["class"] = "display-none"
+        widget.related_widgets[tribe_type] = related_widget
+
+
+def get_tribal_mailing_address(tribe):
+    """Return a tribe's mailing address."""
+    mailing_address = {
+        "address_line1": "",
+        "address_line2": "",
+        "city": "",
+        "state_territory": "",
+        "zipcode": "",
+        "urbanization": "",
+    }
+
+    if tribe is None:
+        return mailing_address
+
+    if tribe.address_line1:
+        mailing_address["address_line1"] = tribe.address_line1
+    if tribe.address_line2:
+        mailing_address["address_line2"] = tribe.address_line2
+    if tribe.city:
+        mailing_address["city"] = tribe.city
+    if tribe.state_territory:
+        mailing_address["state_territory"] = tribe.state_territory
+    if tribe.zipcode:
+        mailing_address["zipcode"] = tribe.zipcode
+    if tribe.urbanization:
+        mailing_address["urbanization"] = tribe.urbanization
+
+    return mailing_address
 
 
 class AutocompleteSelectWithPlaceholder(AutocompleteSelect):
