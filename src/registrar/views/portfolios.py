@@ -1251,8 +1251,6 @@ class PortfolioAddMemberView(DetailView, FormMixin):
         # always use portfolio in session
         data = request.POST.copy()
         data["portfolio"] = portfolio
-        logging.info("PORTFOLIO")
-        logging.info(portfolio)
 
         # Pass the modified data to the form
         form = portfolioForms.PortfolioNewMemberForm(data)
