@@ -102,7 +102,7 @@ def _validate_existing_invitation(email, user, domain):
         raise AlreadyDomainManagerError(email)
     elif invite.status == DomainInvitation.DomainInvitationStatus.CANCELED:
         invite.update_cancellation_status()
-        invite.expire_dt = DomainInvitation.default_expire_date
+        invite.expire_dt = DomainInvitation.default_expire_date()
         invite.save()
     else:
         raise AlreadyDomainInvitedError(email)
