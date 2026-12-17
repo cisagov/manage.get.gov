@@ -8,9 +8,13 @@ const STATUS_REGION_TEXT = 'Processing your request';
 /**
  * A function that sets submit buttons to a busy (spinner) state and prevent double-clicks.
  * 
- * Find each form with a [BUSY_BUTTON_SELECTOR] submit button in the page, 
- * then add event listeners on submit and pageshow to handle busy state.
+ * Find each form with a [BUSY_BUTTON_SELECTOR] submit button in the page, then add event
+ * listeners on submit and pageshow to handle busy state for both (native and htmx) forms.
  * 
+ * **Note on htmx:** By default, htmx triggers the native submit event when ajax request is
+ * made by a htmx form, thus adding htmx:beforeRequest listener would be redundant. However  
+ * native `event.preventDefault()` would not keep htmx froms firing multiple requests, so
+ * `hx-sync=this:drop` must be added to element to prevent multiple concurrent requests.
  */
 export function initFormBusyButtons() {
     const buttons = document.querySelectorAll(BUSY_BUTTON_SELECTOR);
@@ -23,6 +27,7 @@ export function initFormBusyButtons() {
     });
 
     forms.forEach((form) => {
+        // Set busy state for both native and htmx forms on submit.
         form.addEventListener('submit', (event) => {
             if (form.dataset.processingRequest === 'true') {
                 event.preventDefault();
@@ -36,6 +41,12 @@ export function initFormBusyButtons() {
             }
             form.dataset.processingRequest = 'true';
             setBusyButton(button);
+        });
+
+        // Clear busy state for htmx after ajax request is complete.
+        form.addEventListener('htmx:afterRequest', (event) => {
+            buttons.forEach(resetButton);
+            delete form.dataset.processingRequest;
         });
     });
 

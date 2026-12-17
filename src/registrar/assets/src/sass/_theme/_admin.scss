@@ -921,6 +921,13 @@ caption.text-bold {
     }
 }
 
+#portfolio_form {
+    input[readonly],
+    select:disabled {
+        color: GrayText;
+    }
+}
+
 .max-full {
     width: 100% !important;
 }
