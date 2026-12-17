@@ -301,7 +301,6 @@ class TribalGovernmentForm(RegistrarForm):
         label="Which tribe do you represent?",
         required=False,
         queryset=FederalTribe.objects.none(),
-        widget=ComboboxWidget,
     )
 
     # To replace tribe_name when is_embd_tribal is on
@@ -309,7 +308,6 @@ class TribalGovernmentForm(RegistrarForm):
         label="Which tribe do you represent?",
         required=False,
         queryset=StateTribe.objects.none(),
-        widget=ComboboxWidget,
     )
 
     @property
