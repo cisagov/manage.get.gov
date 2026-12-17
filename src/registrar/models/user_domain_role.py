@@ -82,7 +82,7 @@ class UserDomainRole(TimeStampedModel):
     def default_expire_date():  # type: ignore[misc]
         return timezone.localdate() + timedelta(days=30)
 
-    expire_dt = models.DateTimeField(null=False, blank=False, default=default_expire_date)
+    expire_at = models.DateTimeField(null=False, blank=False, default=default_expire_date)
 
     # End Invitation fields
 
@@ -107,6 +107,6 @@ class UserDomainRole(TimeStampedModel):
             raise ValidationError({"user": "User is required when status is not 'invited'."})
 
     def is_expired(self) -> bool:
-        if self.expire_dt:
-            return timezone.localdate() > self.expire_dt
+        if self.expire_at:
+            return timezone.localdate() > self.expire_at
         return False

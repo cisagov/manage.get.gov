@@ -55,11 +55,11 @@ class Command(BaseCommand):
 
     def clean_up_expired_domain_invitations(self, dry_run):
         expired_user_domain_roles = UserDomainRole.objects.filter(
-            status=UserDomainRole.Status.INVITED, expire_dt__lte=timezone.now()
+            status=UserDomainRole.Status.INVITED, expire_at__lte=timezone.now()
         )
 
         expired_domain_invitations = DomainInvitation.objects.filter(
-            status=DomainInvitation.DomainInvitationStatus.INVITED, expire_dt__lte=timezone.now()
+            status=DomainInvitation.DomainInvitationStatus.INVITED, expire_at__lte=timezone.now()
         )
 
         logger.info(
@@ -87,11 +87,11 @@ class Command(BaseCommand):
 
     def clean_up_expired_portfolio_invitations(self, dry_run):
         expired_user_portfolio_permissions = UserPortfolioPermission.objects.filter(
-            status=UserPortfolioPermission.Status.INVITED, expire_dt__lte=timezone.now()
+            status=UserPortfolioPermission.Status.INVITED, expire_at__lte=timezone.now()
         )
 
         expired_portfolio_invitations = PortfolioInvitation.objects.filter(
-            status=PortfolioInvitation.PortfolioInvitationStatus.INVITED, expire_dt__lte=timezone.now()
+            status=PortfolioInvitation.PortfolioInvitationStatus.INVITED, expire_at__lte=timezone.now()
         )
 
         logger.info(

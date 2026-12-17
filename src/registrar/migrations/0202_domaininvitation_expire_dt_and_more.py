@@ -17,24 +17,24 @@ class Migration(migrations.Migration):
     operations = [
         migrations.AddField(
             model_name="domaininvitation",
-            name="expire_dt",
+            name="expire_at",
             field=models.DateTimeField(default=registrar.models.domain_invitation.DomainInvitation.default_expire_date),
         ),
         migrations.AddField(
             model_name="portfolioinvitation",
-            name="expire_dt",
+            name="expire_at",
             field=models.DateTimeField(
                 default=registrar.models.portfolio_invitation.PortfolioInvitation.default_expire_date
             ),
         ),
         migrations.AddField(
             model_name="userdomainrole",
-            name="expire_dt",
+            name="expire_at",
             field=models.DateTimeField(default=registrar.models.user_domain_role.UserDomainRole.default_expire_date),
         ),
         migrations.AddField(
             model_name="userportfoliopermission",
-            name="expire_dt",
+            name="expire_at",
             field=models.DateTimeField(
                 default=registrar.models.user_portfolio_permission.UserPortfolioPermission.default_expire_date
             ),

@@ -39,14 +39,14 @@ class TestInvitationExpirationCleanup(TestCase):
             email="invite_one@testdomain.com",
             domain=self.domain_one,
             status=UserDomainRole.Status.INVITED,
-            expire_dt=timezone.localdate() - timedelta(days=30),
+            expire_at=timezone.localdate() - timedelta(days=30),
         )
 
         self.domain_invitation_two = UserDomainRole.objects.create(
             email="invite_two@testdomain.com",
             domain=self.domain_one,
             status=UserDomainRole.Status.INVITED,
-            expire_dt=timezone.localdate(),
+            expire_at=timezone.localdate(),
         )
 
         self.domain_invitation_three = UserDomainRole.objects.create(
@@ -60,7 +60,7 @@ class TestInvitationExpirationCleanup(TestCase):
             portfolio=self.portfolio_one,
             roles=[UserPortfolioRoleChoices.ORGANIZATION_MEMBER],
             status=UserPortfolioPermission.Status.INVITED,
-            expire_dt=timezone.localdate() - timedelta(days=30),
+            expire_at=timezone.localdate() - timedelta(days=30),
         )
 
         self.portfolio_invitation_two = UserPortfolioPermission.objects.create(
@@ -68,7 +68,7 @@ class TestInvitationExpirationCleanup(TestCase):
             portfolio=self.portfolio_one,
             roles=[UserPortfolioRoleChoices.ORGANIZATION_MEMBER],
             status=UserPortfolioPermission.Status.INVITED,
-            expire_dt=timezone.localdate(),
+            expire_at=timezone.localdate(),
         )
 
         self.portfolio_invitation_three = UserPortfolioPermission.objects.create(
@@ -82,7 +82,7 @@ class TestInvitationExpirationCleanup(TestCase):
             email="legacy_invite_one@testdomain.com",
             domain=self.domain_one,
             status=DomainInvitation.DomainInvitationStatus.INVITED,
-            expire_dt=timezone.localdate() - timedelta(days=30),
+            expire_at=timezone.localdate() - timedelta(days=30),
         )
 
         self.portfolio_invitation_one = PortfolioInvitation.objects.create(
@@ -90,7 +90,7 @@ class TestInvitationExpirationCleanup(TestCase):
             portfolio=self.portfolio_one,
             roles=[UserPortfolioRoleChoices.ORGANIZATION_MEMBER],
             status=PortfolioInvitation.PortfolioInvitationStatus.INVITED,
-            expire_dt=timezone.localdate() - timedelta(days=30),
+            expire_at=timezone.localdate() - timedelta(days=30),
         )
 
     def test_command_cleanup_domain_invitations(self):
