@@ -110,7 +110,7 @@ Locally (or more accurately when `DNS_MOCK_EXTERNAL_APIS=True`), when fixtures a
 ### Cloudflare
 Note that the "test" tenant, like the prod tenant, is an actual, online, "production" environment on the Cloudflare side. It's not a synthesized environment like OT&E. So, a zone can't simultaneously be active in both the test tenant and the prod tenant.
 
-See [Cloudflare Notes (TBD)](TBD) for additional information
+See [Cloudflare Notes](https://docs.google.com/document/d/1HaANbGUStZd0sivjRkuz2TT7VA-Px4qZ2eFllBwZtkI/edit?usp=sharing) for additional information
 
 ### Error handling and logging
 
@@ -132,4 +132,3 @@ We use Alpine for simple operations like open/close of a form that don't require
 
 [System-generated alert message content](https://docs.google.com/spreadsheets/d/1hF7_n_zo3EpfbgqqqPUMtSMZXynMtRMsBMlcIqZ91ns/edit?usp=sharing)
 
-[Cloudflare (TBD)](TBD)
