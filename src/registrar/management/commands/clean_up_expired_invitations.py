@@ -43,6 +43,9 @@ class Command(BaseCommand):
         dry_run = bool(options.get("dry_run", True))
         target_type = options.get("target_type", None)
 
+        if dry_run:
+            logger.info("BEGINNING DRY RUN")
+
         if not target_type:
             self.clean_up_expired_domain_invitations(dry_run)
             self.clean_up_expired_portfolio_invitations(dry_run)
@@ -70,7 +73,7 @@ class Command(BaseCommand):
                 for invitation in expired_user_domain_roles:
                     invitation.status = UserDomainRole.Status.EXPIRED
                 UserDomainRole.objects.bulk_update(expired_user_domain_roles, ["status"])
-                logger.info(f"Updated {expired_user_domain_roles.count()} Domain invitation(s) to expired status")
+                logger.info(f"Updated {expired_user_domain_roles.count()} UserDomainRole invitation(s) to expired status")
             else:
                 logger.info(f"Expired UserDomainRole Invitations count: {expired_user_domain_roles.count()}")
 
@@ -103,7 +106,7 @@ class Command(BaseCommand):
                     invitation.status = UserPortfolioPermission.Status.EXPIRED
                 UserPortfolioPermission.objects.bulk_update(expired_user_portfolio_permissions, ["status"])
                 logger.info(
-                    f"Updated {expired_user_portfolio_permissions.count()} Portfolio invitation(s) to expired status"
+                    f"Updated {expired_user_portfolio_permissions.count()} UserPortfolioPermissions invitation(s) to expired status"
                 )
             else:
                 logger.info(
