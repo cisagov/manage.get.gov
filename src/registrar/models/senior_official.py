@@ -103,6 +103,13 @@ class SeniorOfficial(TimeStampedModel):
         help_text="When this record was last updated from the linked tribe's leader information",
     )
 
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        if self.federal_tribe_id or self.state_tribe_id:
+            # In the case of tribal Senior Officials, refresh the data values for this object
+            # since the trigger has changed them.
+            self.refresh_from_db()
+
     def get_formatted_name(self):
         """Returns the contact's name in Western order."""
         names = [n for n in [self.first_name, self.last_name] if n]
