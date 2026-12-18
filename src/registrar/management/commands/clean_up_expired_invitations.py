@@ -73,7 +73,9 @@ class Command(BaseCommand):
                 for invitation in expired_user_domain_roles:
                     invitation.status = UserDomainRole.Status.EXPIRED
                 UserDomainRole.objects.bulk_update(expired_user_domain_roles, ["status"])
-                logger.info(f"Updated {expired_user_domain_roles.count()} UserDomainRole invitation(s) to expired status")
+                logger.info(
+                    f"Updated {expired_user_domain_roles.count()} UserDomainRole invitation(s) to expired status"
+                )
             else:
                 logger.info(f"Expired UserDomainRole Invitations count: {expired_user_domain_roles.count()}")
 
@@ -106,7 +108,8 @@ class Command(BaseCommand):
                     invitation.status = UserPortfolioPermission.Status.EXPIRED
                 UserPortfolioPermission.objects.bulk_update(expired_user_portfolio_permissions, ["status"])
                 logger.info(
-                    f"Updated {expired_user_portfolio_permissions.count()} UserPortfolioPermissions invitation(s) to expired status"
+                    f"Updated {expired_user_portfolio_permissions.count()} "
+                    + "UserPortfolioPermissions invitation(s) to expired status"
                 )
             else:
                 logger.info(
