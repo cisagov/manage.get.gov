@@ -83,7 +83,7 @@ class Command(BaseCommand):
                     f"Updated {expired_domain_invitations.count()} legacy Domain invitation(s) to expired status"
                 )
             else:
-                logger.info("Expired legacy Domain Invitations count: " + expired_domain_invitations.count())
+                logger.info(f"Expired legacy Domain Invitations count: expired_domain_invitations.count()}")
 
     def clean_up_expired_portfolio_invitations(self, dry_run):
         expired_user_portfolio_permissions = UserPortfolioPermission.objects.filter(
