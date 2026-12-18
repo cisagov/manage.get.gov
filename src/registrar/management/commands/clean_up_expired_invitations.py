@@ -72,7 +72,7 @@ class Command(BaseCommand):
                 UserDomainRole.objects.bulk_update(expired_user_domain_roles, ["status"])
                 logger.info(f"Updated {expired_user_domain_roles.count()} Domain invitation(s) to expired status")
             else:
-                logger.info("Expired Domain Invitations count: " + expired_user_domain_roles.count())
+                logger.info(f"Expired UserDomainRole Invitations count: {expired_user_domain_roles.count()}")
 
         if expired_domain_invitations:
             if not dry_run:
@@ -83,7 +83,7 @@ class Command(BaseCommand):
                     f"Updated {expired_domain_invitations.count()} legacy Domain invitation(s) to expired status"
                 )
             else:
-                logger.info(f"Expired legacy Domain Invitations count: expired_domain_invitations.count()}")
+                logger.info(f"Expired legacy Domain Invitations count: {expired_domain_invitations.count()}")
 
     def clean_up_expired_portfolio_invitations(self, dry_run):
         expired_user_portfolio_permissions = UserPortfolioPermission.objects.filter(
@@ -94,10 +94,8 @@ class Command(BaseCommand):
             status=PortfolioInvitation.PortfolioInvitationStatus.INVITED, expire_at__lte=timezone.now()
         )
 
-        logger.info(
-            f"Found {expired_user_portfolio_permissions.count() + expired_portfolio_invitations.count()} "
-            + "expired Portfolio invitations"
-        )
+        logger.info(f"Found {expired_user_portfolio_permissions.count() +
+                    expired_portfolio_invitations.count()} expired Portfolio invitations")
 
         if expired_user_portfolio_permissions:
             if not dry_run:
@@ -108,7 +106,9 @@ class Command(BaseCommand):
                     f"Updated {expired_user_portfolio_permissions.count()} Portfolio invitation(s) to expired status"
                 )
             else:
-                logger.info("Expired Portfolio Invitations count: " + expired_user_portfolio_permissions.count())
+                logger.info(
+                    f"Expired UserPortfolioPermissions Invitations count: {expired_user_portfolio_permissions.count()}"
+                )
 
         if expired_portfolio_invitations:
             if not dry_run:
@@ -119,4 +119,4 @@ class Command(BaseCommand):
                     f"Updated {expired_portfolio_invitations.count()} legacy Portfolio invitation(s) to expired status"
                 )
             else:
-                logger.info("Expired legacy Portfolio Invitations count: " + expired_portfolio_invitations.count())
+                logger.info(f"Expired legacy Portfolio Invitations count: {expired_portfolio_invitations.count()}")
