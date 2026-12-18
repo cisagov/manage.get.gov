@@ -2331,6 +2331,26 @@ class SeniorOfficialAdmin(ListHeaderAdmin):
         """
         readonly_fields = list(self.readonly_fields)
 
+        if obj:
+            if obj.federal_tribe_id or obj.state_tribe_id:
+                # If the senior official is linked to a tribe - make the information
+                # non-editable (it is editable in the tribal leader and updated via signal).
+                readonly_fields.extend(
+                    [
+                        "first_name",
+                        "last_name",
+                        "title",
+                        "phone",
+                        "email",
+                        "federal_agency",
+                        "state_tribe",
+                        "federal_tribe",
+                        "suffix",
+                        "tribal_leader_updated_at",
+                    ]
+                )
+                return readonly_fields
+
         if request.user.has_perm("registrar.full_access_permission"):
             return readonly_fields
         # Return restrictive Read-only fields for OMB analysts
