@@ -2333,8 +2333,8 @@ class SeniorOfficialAdmin(ListHeaderAdmin):
 
         if obj:
             if obj.federal_tribe_id or obj.state_tribe_id:
-                # If the senior official is linked to a tribe - make the information
-                # non-editable (it is editable in the tribal leader and updated via signal).
+                # If the senior official is linked to a tribe, make the information
+                # non-editable. It can be edited in tribal leader and will be updated via trigger.
                 readonly_fields.extend(
                     [
                         "first_name",
