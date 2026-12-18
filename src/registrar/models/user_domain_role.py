@@ -1,4 +1,6 @@
 from django.db import models
+from django.utils import timezone
+from datetime import timedelta
 from django.core.exceptions import ValidationError
 
 from .utility.time_stamped_model import TimeStampedModel
@@ -77,12 +79,16 @@ class UserDomainRole(TimeStampedModel):
 
     revocation_reason = models.TextField(null=True, blank=True)
 
+    def default_expire_date():  # type: ignore[misc]
+        return timezone.localdate() + timedelta(days=30)
+
+    expire_at = models.DateTimeField(null=False, blank=False, default=default_expire_date)
+
     # End Invitation fields
 
     def save(self, *args, **kwargs):
         if self.email:
             self.email = self.email.lower()
-
         super().save(*args, **kwargs)
 
     def __str__(self):
@@ -99,3 +105,8 @@ class UserDomainRole(TimeStampedModel):
         super().clean()
         if self.status != self.Status.INVITED and self.user_id is None:
             raise ValidationError({"user": "User is required when status is not 'invited'."})
+
+    def is_expired(self) -> bool:
+        if self.expire_at:
+            return timezone.localdate() > self.expire_at
+        return False

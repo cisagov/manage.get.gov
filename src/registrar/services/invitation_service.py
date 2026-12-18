@@ -13,10 +13,7 @@ from registrar.models import (
     UserPortfolioPermission,
 )
 from registrar.models.utility.portfolio_helper import UserPortfolioRoleChoices
-from registrar.utility.email_invitations import (
-    send_domain_invitation_email,
-    send_portfolio_invitation_email,
-)
+from registrar.utility.email_invitations import send_domain_invitation_email, send_portfolio_invitation_email
 from registrar.utility.errors import (
     AlreadyDomainInvitedError,
     AlreadyDomainManagerError,
@@ -614,6 +611,7 @@ def invite_to_domains_bulk(
                     # Update status if rejected
                     if existing_role.status == UserDomainRole.Status.REJECTED:
                         existing_role.status = UserDomainRole.Status.INVITED
+                        existing_role.expire_at = UserDomainRole.default_expire_date()
                         existing_role.save()
                     domain_roles.append(existing_role)
                 else:
@@ -949,6 +947,7 @@ def reactivate_domain_invitation(email: str, domain: Domain):
 
             if domain_role:
                 domain_role.status = UserDomainRole.Status.INVITED
+                domain_role.expire_at = UserDomainRole.default_expire_date()
                 domain_role.save()
                 reactivated = True
 
@@ -961,6 +960,7 @@ def reactivate_domain_invitation(email: str, domain: Domain):
 
             if legacy_invitation:
                 legacy_invitation.status = DomainInvitation.DomainInvitationStatus.INVITED
+                legacy_invitation.expire_at = DomainInvitation.default_expire_date()
                 legacy_invitation.save()
                 reactivated = True
 
@@ -1013,11 +1013,9 @@ def check_duplicate_portfolio_invitation(email: str, portfolio: Portfolio):
         return True
 
     # Check legacy model for active invitations
-    if (
-        PortfolioInvitation.objects.filter(email__iexact=email, portfolio=portfolio)
-        .exclude(status=PortfolioInvitation.PortfolioInvitationStatus.RETRIEVED)
-        .exists()
-    ):
+    if PortfolioInvitation.objects.filter(
+        email__iexact=email, portfolio=portfolio, status=PortfolioInvitation.PortfolioInvitationStatus.INVITED
+    ).exists():
         return True
 
     return False
