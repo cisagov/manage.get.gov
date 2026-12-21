@@ -5,6 +5,8 @@ from django.core.exceptions import ValidationError
 
 from .utility.time_stamped_model import TimeStampedModel
 
+from registrar.utility.constants import INVITATION_EXPIRATION_DAYS
+
 
 class UserDomainRole(TimeStampedModel):
     """This is a linking table that connects a user with a role on a domain."""
@@ -80,7 +82,7 @@ class UserDomainRole(TimeStampedModel):
     revocation_reason = models.TextField(null=True, blank=True)
 
     def default_expire_date():  # type: ignore[misc]
-        return timezone.localdate() + timedelta(days=30)
+        return timezone.localdate() + timedelta(days=INVITATION_EXPIRATION_DAYS)
 
     expire_at = models.DateTimeField(null=False, blank=False, default=default_expire_date)
 

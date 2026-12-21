@@ -13,6 +13,8 @@ from .user_domain_role import UserDomainRole
 from django.utils import timezone
 from datetime import timedelta
 
+from registrar.utility.constants import INVITATION_EXPIRATION_DAYS
+
 logger = logging.getLogger(__name__)
 
 
@@ -50,7 +52,7 @@ class DomainInvitation(TimeStampedModel):
     )
 
     def default_expire_date():  # type: ignore[misc]
-        return timezone.localdate() + timedelta(days=30)
+        return timezone.localdate() + timedelta(days=INVITATION_EXPIRATION_DAYS)
 
     expire_at = models.DateTimeField(null=False, blank=False, default=default_expire_date)
 

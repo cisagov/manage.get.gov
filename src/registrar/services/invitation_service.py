@@ -942,7 +942,7 @@ def reactivate_domain_invitation(email: str, domain: Domain):
             domain_role = UserDomainRole.objects.filter(
                 email__iexact=email,
                 domain=domain,
-                status=UserDomainRole.Status.REJECTED,
+                status__in=[UserDomainRole.Status.REJECTED, UserDomainRole.Status.EXPIRED],
             ).first()
 
             if domain_role:
@@ -955,7 +955,10 @@ def reactivate_domain_invitation(email: str, domain: Domain):
             legacy_invitation = DomainInvitation.objects.filter(
                 email__iexact=email,
                 domain=domain,
-                status=DomainInvitation.DomainInvitationStatus.CANCELED,
+                status__in=[
+                    DomainInvitation.DomainInvitationStatus.CANCELED,
+                    DomainInvitation.DomainInvitationStatus.EXPIRED,
+                ],
             ).first()
 
             if legacy_invitation:
@@ -992,6 +995,7 @@ def check_duplicate_domain_invitation(email: str, domain: Domain):
             status__in=[
                 DomainInvitation.DomainInvitationStatus.RETRIEVED,
                 DomainInvitation.DomainInvitationStatus.CANCELED,
+                DomainInvitation.DomainInvitationStatus.EXPIRED
             ]
         )
         .exists()
@@ -1014,7 +1018,7 @@ def check_duplicate_portfolio_invitation(email: str, portfolio: Portfolio):
 
     # Check legacy model for active invitations
     if PortfolioInvitation.objects.filter(
-        email__iexact=email, portfolio=portfolio, status=PortfolioInvitation.PortfolioInvitationStatus.INVITED
+        email__iexact=email, portfolio=portfolio, status__in=[PortfolioInvitation.PortfolioInvitationStatus.INVITED, PortfolioInvitation.PortfolioInvitationStatus.EXPIRED]
     ).exists():
         return True
 
