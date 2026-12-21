@@ -995,7 +995,7 @@ def check_duplicate_domain_invitation(email: str, domain: Domain):
             status__in=[
                 DomainInvitation.DomainInvitationStatus.RETRIEVED,
                 DomainInvitation.DomainInvitationStatus.CANCELED,
-                DomainInvitation.DomainInvitationStatus.EXPIRED
+                DomainInvitation.DomainInvitationStatus.EXPIRED,
             ]
         )
         .exists()
@@ -1018,7 +1018,12 @@ def check_duplicate_portfolio_invitation(email: str, portfolio: Portfolio):
 
     # Check legacy model for active invitations
     if PortfolioInvitation.objects.filter(
-        email__iexact=email, portfolio=portfolio, status__in=[PortfolioInvitation.PortfolioInvitationStatus.INVITED, PortfolioInvitation.PortfolioInvitationStatus.EXPIRED]
+        email__iexact=email,
+        portfolio=portfolio,
+        status__in=[
+            PortfolioInvitation.PortfolioInvitationStatus.INVITED,
+            PortfolioInvitation.PortfolioInvitationStatus.EXPIRED,
+        ],
     ).exists():
         return True
 
