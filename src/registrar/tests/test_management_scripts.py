@@ -1,60 +1,61 @@
 import copy
 import boto3_mocking  # type: ignore
-from datetime import date, datetime, time, timezone as dt_timezone
-from django.utils import timezone
-from django.core.management import call_command
-from django.test import TestCase, override_settings
-from registrar.models.domain_group import DomainGroup
-from registrar.models.portfolio_invitation import PortfolioInvitation
-from registrar.models.public_contact import get_id
-from registrar.models.senior_official import SeniorOfficial
-from registrar.models.user_portfolio_permission import UserPortfolioPermission
-from registrar.models.utility.portfolio_helper import UserPortfolioRoleChoices
-from registrar.utility.constants import BranchChoices
-
-from django.utils.module_loading import import_string
 import logging
 import pyzipper
-from django.core.management.base import CommandError
-from registrar.management.commands.clean_tables import Command as CleanTablesCommand
-from registrar.management.commands.export_tables import Command as ExportTablesCommand
-from registrar.models import (
-    User,
-    Domain,
-    DomainRequest,
-    Contact,
-    Website,
-    DomainInvitation,
-    TransitionDomain,
-    DomainInformation,
-    UserDomainRole,
-    VerifiedByStaff,
-    PublicContact,
-    FederalAgency,
-    Portfolio,
-    Suborganization,
-    AllowedEmail,
-)
-from registrar.utility.enums import DefaultEmail
 import tablib
-from unittest.mock import patch, call, MagicMock, mock_open
-from epplibwrapper import commands, common
-from datetime import timedelta
 
+from api.tests.common import less_console_noise_decorator
 from .common import (
     MockEppLib,
     completed_domain_request,
     MockSESClient,
     MockDbForIndividualTests,
 )
-from api.tests.common import less_console_noise_decorator
+from datetime import date, datetime, time, timedelta, timezone as dt_timezone
+from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.db.models import ProtectedError
+from django.utils import timezone
+from django.utils.module_loading import import_string
+from django.test import TestCase, override_settings
+from epplibwrapper import commands, common
+from io import StringIO
+
+from registrar.management.commands.clean_tables import Command as CleanTablesCommand
+from registrar.management.commands.export_tables import Command as ExportTablesCommand
+from registrar.models import (
+    AllowedEmail,
+    Contact,
+    Domain,
+    DomainInformation,
+    DomainRequest,
+    FederalAgency,
+    DomainInvitation,
+    Portfolio,
+    PublicContact,
+    Suborganization,
+    TransitionDomain,
+    User,
+    UserDomainRole,
+    VerifiedByStaff,
+    Website,
+)
+from registrar.models.domain_group import DomainGroup
+from registrar.models.portfolio_invitation import PortfolioInvitation
+from registrar.models.public_contact import get_id
+from registrar.models.senior_official import SeniorOfficial
+from registrar.models.user_portfolio_permission import UserPortfolioPermission
+from registrar.models.utility.portfolio_helper import UserPortfolioRoleChoices
+from registrar.tests.helpers.dns_data_generator import create_domain
+from registrar.utility.constants import BranchChoices
+from registrar.utility.enums import DefaultEmail
+from unittest.mock import patch, call, MagicMock, mock_open
 
 logger = logging.getLogger(__name__)
 
 
 class TestPopulateVerificationType(MockEppLib):
-    """Tests for the populate_organization_type script"""
+    """Tests for the populate_verification_type script"""
 
     @less_console_noise_decorator
     def setUp(self):
@@ -64,7 +65,7 @@ class TestPopulateVerificationType(MockEppLib):
         # Get the domain requests
         self.domain_request_1 = completed_domain_request(
             name="lasers.gov",
-            generic_org_type=DomainRequest.OrganizationChoices.FEDERAL,
+            organization_type=DomainRequest.OrganizationChoices.FEDERAL,
             status=DomainRequest.DomainRequestStatus.IN_REVIEW,
         )
 
@@ -115,10 +116,10 @@ class TestPopulateVerificationType(MockEppLib):
     @less_console_noise_decorator
     def run_populate_verification_type(self):
         """
-        This method executes the populate_organization_type command.
+        This method executes the populate_verification_type command.
 
         The 'call_command' function from Django's management framework is then used to
-        execute the populate_organization_type command with the specified arguments.
+        execute the populate_verification_type command with the specified arguments.
         """
         with patch(
             "registrar.management.commands.utility.terminal_helper.TerminalHelper.query_yes_no_exit",  # noqa
@@ -148,184 +149,6 @@ class TestPopulateVerificationType(MockEppLib):
         self.assertEqual(self.verified_by_staff_user.verification_type, User.VerificationTypeChoices.VERIFIED_BY_STAFF)
         self.assertEqual(self.untouched_user.verification_type, User.VerificationTypeChoices.GRANDFATHERED)
         self.assertEqual(self.fixture_user.verification_type, User.VerificationTypeChoices.FIXTURE_USER)
-
-
-class TestPopulateOrganizationType(MockEppLib):
-    """Tests for the populate_organization_type script"""
-
-    @less_console_noise_decorator
-    def setUp(self):
-        """Creates a fake domain object"""
-        super().setUp()
-
-        # Get the domain requests
-        self.domain_request_1 = completed_domain_request(
-            name="lasers.gov",
-            generic_org_type=DomainRequest.OrganizationChoices.FEDERAL,
-            status=DomainRequest.DomainRequestStatus.IN_REVIEW,
-        )
-        self.domain_request_2 = completed_domain_request(
-            name="readysetgo.gov",
-            generic_org_type=DomainRequest.OrganizationChoices.CITY,
-            status=DomainRequest.DomainRequestStatus.IN_REVIEW,
-        )
-        self.domain_request_3 = completed_domain_request(
-            name="manualtransmission.gov",
-            generic_org_type=DomainRequest.OrganizationChoices.TRIBAL,
-            status=DomainRequest.DomainRequestStatus.IN_REVIEW,
-        )
-        self.domain_request_4 = completed_domain_request(
-            name="saladandfries.gov",
-            generic_org_type=DomainRequest.OrganizationChoices.TRIBAL,
-            status=DomainRequest.DomainRequestStatus.IN_REVIEW,
-        )
-
-        # Approve all three requests
-        self.domain_request_1.approve()
-        self.domain_request_2.approve()
-        self.domain_request_3.approve()
-        self.domain_request_4.approve()
-
-        # Get the domains
-        self.domain_1 = Domain.objects.get(name="lasers.gov")
-        self.domain_2 = Domain.objects.get(name="readysetgo.gov")
-        self.domain_3 = Domain.objects.get(name="manualtransmission.gov")
-        self.domain_4 = Domain.objects.get(name="saladandfries.gov")
-
-        # Get the domain infos
-        self.domain_info_1 = DomainInformation.objects.get(domain=self.domain_1)
-        self.domain_info_2 = DomainInformation.objects.get(domain=self.domain_2)
-        self.domain_info_3 = DomainInformation.objects.get(domain=self.domain_3)
-        self.domain_info_4 = DomainInformation.objects.get(domain=self.domain_4)
-
-    def tearDown(self):
-        """Deletes all DB objects related to migrations"""
-        super().tearDown()
-
-        # Delete domains and related information
-        Domain.objects.all().delete()
-        DomainInformation.objects.all().delete()
-        DomainRequest.objects.all().delete()
-        User.objects.all().delete()
-        Contact.objects.all().delete()
-        Website.objects.all().delete()
-
-    @less_console_noise_decorator
-    def run_populate_organization_type(self):
-        """
-        This method executes the populate_organization_type command.
-
-        The 'call_command' function from Django's management framework is then used to
-        execute the populate_organization_type command with the specified arguments.
-        """
-        with patch(
-            "registrar.management.commands.utility.terminal_helper.TerminalHelper.query_yes_no_exit",  # noqa
-            return_value=True,
-        ):
-            call_command("populate_organization_type", "registrar/tests/data/fake_election_domains.csv")
-
-    @less_console_noise_decorator
-    def assert_expected_org_values_on_request_and_info(
-        self,
-        domain_request: DomainRequest,
-        domain_info: DomainInformation,
-        expected_values: dict,
-    ):
-        """
-        This is a helper function that tests the following conditions:
-        1. DomainRequest and DomainInformation (on given objects) are equivalent
-        2. That generic_org_type and organization_type are equal to passed in values
-
-        Args:
-            domain_request (DomainRequest): The DomainRequest object to test
-
-            domain_info (DomainInformation): The DomainInformation object to test
-
-            expected_values (dict): Container for what we expect generic_org_type,
-            and organization_type to be on DomainRequest and DomainInformation.
-                Example:
-                expected_values = {
-                    "generic_org_type": DomainRequest.OrganizationChoices.CITY,
-                    "organization_type": DomainRequest.OrganizationChoices.CITY,
-                }
-        """
-
-        # Test domain request
-        with self.subTest(field="DomainRequest"):
-            self.assertEqual(domain_request.generic_org_type, expected_values["generic_org_type"])
-            self.assertEqual(domain_request.organization_type, expected_values["organization_type"])
-
-        # Test domain info
-        with self.subTest(field="DomainInformation"):
-            self.assertEqual(domain_info.generic_org_type, expected_values["generic_org_type"])
-            self.assertEqual(domain_info.organization_type, expected_values["organization_type"])
-
-    def do_nothing(self):
-        """Does nothing for mocking purposes"""
-        pass
-
-    @less_console_noise_decorator
-    def test_request_and_info_city_not_in_csv(self):
-        """
-        Tests what happens to a city domain that is not defined in the CSV.
-
-        Scenario: A domain request (of type city) is made that is not defined in the CSV file.
-            When a domain request is made for a city that is not listed in the CSV,
-            Then the `generic_org_type` and `organization_type` should both be `city`.
-
-        Expected Result: The `generic_org_type` attributes should be unchanged.
-        The `organization_type` field should now be `city`.
-        """
-
-        city_request = self.domain_request_2
-        city_info = self.domain_request_2
-
-        # Make sure that all data is correct before proceeding.
-        expected_values = {
-            "generic_org_type": DomainRequest.OrganizationChoices.CITY,
-            "organization_type": DomainRequest.OrganizationChoices.CITY,
-        }
-        self.assert_expected_org_values_on_request_and_info(city_request, city_info, expected_values)
-
-        # Run the populate script
-        try:
-            self.run_populate_organization_type()
-        except Exception as e:
-            self.fail(f"Could not run populate_organization_type script. Failed with exception: {e}")
-
-        # All values should be the same
-        self.assert_expected_org_values_on_request_and_info(city_request, city_info, expected_values)
-
-    @less_console_noise_decorator
-    def test_request_and_info_federal(self):
-        """
-        Tests what happens to a federal domain after the script is run (should be unchanged).
-
-        Scenario: A domain request (of type federal) is processed after running the populate_organization_type script.
-            When a federal domain request is made,
-            Then the `generic_org_type` and `organization_type` fields should both be `federal`.
-
-        Expected Result: The `generic_org_type` attributes should be unchanged.
-        The `organization_type` field should now be `federal`.
-        """
-        federal_request = self.domain_request_1
-        federal_info = self.domain_info_1
-
-        # Make sure that all data is correct before proceeding.
-        expected_values = {
-            "generic_org_type": DomainRequest.OrganizationChoices.FEDERAL,
-            "organization_type": DomainRequest.OrganizationChoices.FEDERAL,
-        }
-        self.assert_expected_org_values_on_request_and_info(federal_request, federal_info, expected_values)
-
-        # Run the populate script
-        try:
-            self.run_populate_organization_type()
-        except Exception as e:
-            self.fail(f"Could not run populate_organization_type script. Failed with exception: {e}")
-
-        # All values should be the same
-        self.assert_expected_org_values_on_request_and_info(federal_request, federal_info, expected_values)
 
 
 class TestPopulateFirstReady(TestCase):
@@ -1370,7 +1193,7 @@ class TestCreateFederalPortfolio(TestCase):
         with boto3_mocking.clients.handler_for("sesv2", self.mock_client):
             self.domain_request = completed_domain_request(
                 status=DomainRequest.DomainRequestStatus.IN_REVIEW,
-                generic_org_type=DomainRequest.OrganizationChoices.CITY,
+                organization_type=DomainRequest.OrganizationChoices.CITY,
                 federal_agency=self.federal_agency,
                 user=self.user,
                 organization_name="Testorg",
@@ -1382,7 +1205,7 @@ class TestCreateFederalPortfolio(TestCase):
             self.domain_request_2 = completed_domain_request(
                 name="icecreamforigorville.gov",
                 status=DomainRequest.DomainRequestStatus.IN_REVIEW,
-                generic_org_type=DomainRequest.OrganizationChoices.CITY,
+                organization_type=DomainRequest.OrganizationChoices.CITY,
                 federal_agency=self.federal_agency,
                 user=self.user,
                 organization_name="Test Federal Agency",
@@ -1393,7 +1216,7 @@ class TestCreateFederalPortfolio(TestCase):
             self.domain_request_3 = completed_domain_request(
                 name="exec_1.gov",
                 status=DomainRequest.DomainRequestStatus.IN_REVIEW,
-                generic_org_type=DomainRequest.OrganizationChoices.FEDERAL,
+                organization_type=DomainRequest.OrganizationChoices.FEDERAL,
                 federal_agency=self.executive_agency_1,
                 user=self.user,
                 organization_name="Executive Agency 1",
@@ -1404,7 +1227,7 @@ class TestCreateFederalPortfolio(TestCase):
             self.domain_request_4 = completed_domain_request(
                 name="exec_2.gov",
                 status=DomainRequest.DomainRequestStatus.IN_REVIEW,
-                generic_org_type=DomainRequest.OrganizationChoices.FEDERAL,
+                organization_type=DomainRequest.OrganizationChoices.FEDERAL,
                 federal_agency=self.executive_agency_2,
                 user=self.user,
                 organization_name="Executive Agency 2",
@@ -1439,7 +1262,7 @@ class TestCreateFederalPortfolio(TestCase):
         matching_request = completed_domain_request(
             name="matching.gov",
             status=DomainRequest.DomainRequestStatus.STARTED,
-            generic_org_type=DomainRequest.OrganizationChoices.FEDERAL,
+            organization_type=DomainRequest.OrganizationChoices.FEDERAL,
             federal_agency=federal_agency_2,
             user=self.user,
             portfolio=portfolio,
@@ -1449,7 +1272,7 @@ class TestCreateFederalPortfolio(TestCase):
         matching_request_in_wrong_status = completed_domain_request(
             name="kinda-matching.gov",
             status=DomainRequest.DomainRequestStatus.IN_REVIEW,
-            generic_org_type=DomainRequest.OrganizationChoices.FEDERAL,
+            organization_type=DomainRequest.OrganizationChoices.FEDERAL,
             federal_agency=self.federal_agency,
             user=self.user,
         )
@@ -1483,7 +1306,7 @@ class TestCreateFederalPortfolio(TestCase):
         matching_agency_request = completed_domain_request(
             name="agency-match.gov",
             status=DomainRequest.DomainRequestStatus.STARTED,
-            generic_org_type=DomainRequest.OrganizationChoices.FEDERAL,
+            organization_type=DomainRequest.OrganizationChoices.FEDERAL,
             federal_agency=federal_agency_2,
             user=self.user,
         )
@@ -1492,7 +1315,7 @@ class TestCreateFederalPortfolio(TestCase):
         non_matching_request = completed_domain_request(
             name="no-match.gov",
             status=DomainRequest.DomainRequestStatus.STARTED,
-            generic_org_type=DomainRequest.OrganizationChoices.FEDERAL,
+            organization_type=DomainRequest.OrganizationChoices.FEDERAL,
             federal_agency=self.federal_agency,
             user=self.user,
         )
@@ -1591,7 +1414,7 @@ class TestCreateFederalPortfolio(TestCase):
         custom_suborg_request = completed_domain_request(
             name="custom_org.gov",
             status=DomainRequest.DomainRequestStatus.IN_REVIEW,
-            generic_org_type=DomainRequest.OrganizationChoices.FEDERAL,
+            organization_type=DomainRequest.OrganizationChoices.FEDERAL,
             federal_agency=self.executive_agency_2,
             user=self.user,
             organization_name=" requested org name ",
@@ -1866,7 +1689,7 @@ class TestCreateFederalPortfolio(TestCase):
         domain_request_1 = completed_domain_request(
             name="domain1.gov",
             status=DomainRequest.DomainRequestStatus.IN_REVIEW,
-            generic_org_type=DomainRequest.OrganizationChoices.CITY,
+            organization_type=DomainRequest.OrganizationChoices.CITY,
             federal_agency=self.federal_agency,
             user=self.user,
             portfolio=self.portfolio,
@@ -1877,7 +1700,7 @@ class TestCreateFederalPortfolio(TestCase):
         domain_request_2 = completed_domain_request(
             name="domain2.gov",
             status=DomainRequest.DomainRequestStatus.IN_REVIEW,
-            generic_org_type=DomainRequest.OrganizationChoices.CITY,
+            organization_type=DomainRequest.OrganizationChoices.CITY,
             federal_agency=self.federal_agency,
             user=self.user,
             portfolio=self.portfolio,
@@ -1925,7 +1748,7 @@ class TestCreateFederalPortfolio(TestCase):
         domain_request = completed_domain_request(
             name="wackytaco.gov",
             status=DomainRequest.DomainRequestStatus.IN_REVIEW,
-            generic_org_type=DomainRequest.OrganizationChoices.FEDERAL,
+            organization_type=DomainRequest.OrganizationChoices.FEDERAL,
             federal_agency=self.federal_agency,
             user=self.user,
             organization_name="would_create_suborg",
@@ -2748,3 +2571,70 @@ class TestDeleteDomainNotSetup(MockEppLib):
         Domain.objects.all().delete()
         AllowedEmail.objects.all().delete()
         super().tearDown()
+
+
+class TestCfDbSyncReport(TestCase):
+    """Tests for read-only cf_db_sync_report command."""
+
+    COMPARE = "registrar.management.commands.cf_db_sync_report.DnsHostService.compare_vendor_and_db_accounts"
+    CLIENT = "registrar.services.dns_host_service.build_dns_client"
+
+    def tearDown(self):
+        super().tearDown()
+        DomainInformation.objects.all().delete()
+        Domain.objects.all().delete()
+
+    def _report(self, **comparison):
+        """Run the command with the comparison patched to return `comparison` (missing keys are empty)"""
+        results = {
+            "duplicate_account_names": [],
+            "vendor_only": [],
+            "db_only": [],
+            "vendor_accounts_with_zone_no_db": [],
+            "synced_accounts": [],
+        }
+        results.update(comparison)
+
+        out = StringIO()
+        with patch(self.CLIENT), patch(self.COMPARE, return_value=results):
+            call_command("cf_db_sync_report", stdout=out)
+        return out.getvalue()
+
+    def test_report_shows_each_kind_of_mismatch_success(self):
+        create_domain(domain_name="indb.gov")
+
+        vendor_only_data = [
+            ("Account for haunted.gov", "1"),
+            ("Account for haunted.gov", "2"),
+            ("Account for vendoronly.gov", "3"),
+            ("Account for withzone.gov", "4"),
+            ("Test account for something.gov", "5"),
+            ("Account for indb.gov", "6"),
+        ]
+
+        output = self._report(
+            vendor_only=vendor_only_data,
+            vendor_accounts_with_zone_no_db=[("Account for withzone.gov", "4")],
+            db_only=[("Account for dbonly.gov", "7")],
+            duplicate_account_names=["Account for haunted.gov"],
+        )
+
+        # each kind of mismatch should get its own section
+        self.assertIn("VENDOR_ONLY (5)", output)
+        self.assertIn("VENDOR_ONLY_WITH_ZONE (1)", output)
+        self.assertIn("DB_ONLY (1)", output)
+
+        # Assert that each account is there, including bad account name and duplicates
+        self.assertEqual(output.count("Account for haunted.gov"), 2)
+        self.assertIn("Account for vendoronly.gov", output)
+        self.assertIn("Account for withzone.gov", output)
+        self.assertIn("Test account for something.gov", output)
+        self.assertIn("Account for indb.gov", output)
+        self.assertIn("Account for dbonly.gov", output)
+
+        # "yes" should only appear for domain_in_db (indb.gov) and duplicate_name (haunted.gov)
+        self.assertEqual(output.count("yes"), 3)
+
+    def test_no_mismatches_success(self):
+        output = self._report(synced_accounts=[("Account for ok.gov", "5")])
+        self.assertIn("No mismatches", output)

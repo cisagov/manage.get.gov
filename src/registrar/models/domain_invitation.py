@@ -10,6 +10,10 @@ from registrar.utility.errors import MultipleUsersWithEmailError
 
 from .utility.time_stamped_model import TimeStampedModel
 from .user_domain_role import UserDomainRole
+from django.utils import timezone
+from datetime import timedelta
+
+from registrar.utility.constants import INVITATION_EXPIRATION_DAYS
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +31,7 @@ class DomainInvitation(TimeStampedModel):
         INVITED = "invited", "Invited"
         RETRIEVED = "retrieved", "Retrieved"
         CANCELED = "canceled", "Canceled"
+        EXPIRED = "expired", "Expired"
 
     email = models.EmailField(
         null=False,
@@ -45,6 +50,11 @@ class DomainInvitation(TimeStampedModel):
         default=DomainInvitationStatus.INVITED,
         protected=True,  # can't alter state except through transition methods!
     )
+
+    def default_expire_date():  # type: ignore[misc]
+        return timezone.localdate() + timedelta(days=INVITATION_EXPIRATION_DAYS)
+
+    expire_at = models.DateTimeField(null=False, blank=False, default=default_expire_date)
 
     def __str__(self):
         return f"Invitation for {self.email} on {self.domain} is {self.status}"
@@ -88,3 +98,13 @@ class DomainInvitation(TimeStampedModel):
     def update_cancellation_status(self):
         """When an invitation is canceled but reinvited, update the status to invited"""
         pass
+
+    @transition(field="status", source=DomainInvitationStatus.INVITED, target=DomainInvitationStatus.EXPIRED)
+    def update_expired_status(self):
+        """When an invitation is expired, update the status to expired"""
+        pass
+
+    def is_expired(self) -> bool:
+        if self.expire_at:
+            return timezone.localdate() > self.expire_at
+        return False
