@@ -26,6 +26,7 @@ from registrar.models.contact import Contact
 from registrar.models.user import User
 from registrar.views.utility import StepsHelper
 from registrar.utility.enums import Step, PortfolioDomainRequestStep
+from registrar.utility.waffle import flag_is_active_for_user
 from registrar.views.utility.invitation_helper import get_org_membership
 from ..utility.email import send_templated_email, EmailSendingError
 
@@ -341,6 +342,23 @@ class DomainRequestWizard(TemplateView):
             and current_url not in ["organization_type", "organization_federal"]
         ):
             return self.goto("organization_federal")
+
+        # Same as above with redirecting except for Tribe that alr has a Portfolio
+        # The dropdown is saved before we can check it, so this at least
+        # stops them from opening a later step directly once we know their Tribe needs to be blocked
+        if (
+            not self.is_portfolio
+            and self.domain_request.organization_type == DomainRequest.OrganizationChoices.TRIBAL
+            and current_url not in ["organization_type", "tribal_government", "tribal_government_limited"]
+            and flag_is_active_for_user(self.domain_request.requester, "is_embd_tribal")
+            and self.domain_request.tribe_has_portfolio()
+        ):
+            return redirect(
+                reverse(
+                    f"{self.URL_NAMESPACE}:tribal_government_limited",
+                    kwargs={"domain_request_pk": self.domain_request.id},
+                )
+            )
 
         context = self.get_context_data()
         self.steps.current = current_url
@@ -725,6 +743,83 @@ class OrganizationType(DomainRequestWizard):
 class TribalGovernment(DomainRequestWizard):
     template_name = "domain_request_tribal_government.html"
     forms = [forms.TribalGovernmentForm]
+
+    def dispatch_next(self, button: str, request) -> HttpResponse:
+        # "Save and continue" goes to the limited page when the tribe already has a Portfolio
+        # "Back" and the save buttons still work normally
+
+        if (
+            button not in ("back", "save", "save_and_return")
+            and flag_is_active_for_user(self.domain_request.requester, "is_embd_tribal")
+            and self.from_model("tribe_has_portfolio", False)
+        ):
+            return redirect(
+                reverse(
+                    f"{self.URL_NAMESPACE}:tribal_government_limited",
+                    kwargs={"domain_request_pk": self.domain_request.id},
+                )
+            )
+
+        return super().dispatch_next(button, request)
+
+
+class TribalGovtLimitedStepsHelper(StepsHelper):
+    """
+    * Current step is calculated from the page's address and this page address
+    isn't a step
+    * The limited page isn't a wizard step per say, StepsHelper resolves "current"
+    from the URL and falls back to the first step
+    * Bc nothing we set beforehand will "hold" so we insert this to pin it to
+    tribal government so the heading and sidebar will resolve correctly
+    """
+
+    @property
+    def current(self):
+        return Step.TRIBAL_GOVERNMENT
+
+    @current.setter
+    def current(self, step):
+        # Ignoring on purpose bc page is always set to tribal govt
+        pass
+
+
+class TribalGovernmentLimited(TribalGovernment):
+    """
+    * Tribe that's picked alr has a Portfolio, so we stop the request
+    * Inherits TribalGovernment for its perms and access to the request
+    * Grabs tribe name to display and the link for going back
+    """
+
+    template_name = "domain_request_org_tribal.html"
+    forms: list = []
+
+    def get_step_list(self) -> list:
+        # Only display these steps
+        return [Step.ORGANIZATION_TYPE, Step.TRIBAL_GOVERNMENT]
+
+    def get(self, request, *args, **kwargs):
+        self.kwargs = kwargs
+
+        # W/o the dropdown there are NO Tribe links to check, so
+        # we don't display the page
+        if not flag_is_active_for_user(self.domain_request.requester, "is_embd_tribal"):
+            raise Http404()
+
+        # Only a Tribe that alr has a Portfolio can access this page
+        # Otherwise the msg would reads "Requests for None are limited..."
+        if not self.domain_request.tribe_has_portfolio():
+            return self.goto(Step.TRIBAL_GOVERNMENT)
+
+        self.storage["step_history"] = self.db_check_for_unlocking_steps()
+
+        self.steps = TribalGovtLimitedStepsHelper(self)
+        context = self.get_context_data()
+        context["tribe_display_name"] = self.domain_request.tribe_display_name
+        context["back_url"] = reverse(
+            f"{self.URL_NAMESPACE}:tribal_government",
+            kwargs={"domain_request_pk": self.domain_request.id},
+        )
+        return render(request, self.template_name, context)
 
 
 class OrganizationFederal(DomainRequestWizard):
@@ -1314,6 +1409,3 @@ class DomainRequestStatusViewOnly(DetailView):
         context["portfolio"] = get_portfolio_from_session(self.request.session)
 
         return context
-
-
-# endregion

@@ -1446,6 +1446,21 @@ class DomainRequest(TimeStampedModel):
         user_choice = self.organization_type
         return user_choice == DomainRequest.OrganizationChoices.TRIBAL
 
+    def tribe_has_portfolio(self) -> bool:
+        """
+        Returns True when the tribe for this request already has a Portfolio
+
+        A tribe with a delta means it already has a Portfolio so requester
+        cannot continue + gets the conditional page instead
+        """
+        Portfolio = apps.get_model("registrar.Portfolio")
+
+        if self.federal_tribe_id:
+            return Portfolio.objects.filter(federal_tribe_id=self.federal_tribe_id).exists()
+        if self.state_tribe_id:
+            return Portfolio.objects.filter(state_tribe_id=self.state_tribe_id).exists()
+        return False
+
     def show_about_your_organization(self) -> bool:
         """Show this step if this is a special district or interstate."""
         user_choice = self.organization_type
