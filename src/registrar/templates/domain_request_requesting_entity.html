@@ -3,7 +3,7 @@
 
 {% block form_instructions %}
     <p>To help with our review, we need to understand whether the domain you're requesting will be used by {{ portfolio }} or by one of its suborganizations.</p>
-    <p>We define a suborganization as any entity (agency, bureau, office) that falls under the overarching organization.</p>
+    <p>We define a suborganization as any entity (agency, bureau, office, department) that falls under the overarching organization.</p>
 {% endblock %}
 
 {% block form_fields %}
@@ -36,7 +36,7 @@
         {% endwith %}
 
         <div id="suborganization-container" class="margin-top-4">
-            <h2>Add suborganization information</h2>
+            <h2>Which suborganization?</h2>
             <p>
                 This information will be published in <a class="usa-link usa-link--always-blue" target="_blank" href="{% public_site_url 'about/data' %}">.gov’s public data</a>.
                 <span id="suborganization-addtl-instruction"> If you don’t see your suborganization in the list, 
