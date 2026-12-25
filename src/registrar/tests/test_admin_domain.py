@@ -1,6 +1,7 @@
-from datetime import date
+from datetime import UTC, date, datetime
 from django.test import TestCase, RequestFactory, Client, override_settings
 from django.contrib.admin.sites import AdminSite
+from django.contrib.admin.templatetags.admin_list import result_headers
 from api.tests.common import less_console_noise_decorator
 from django_webtest import WebTest  # type: ignore
 from django.contrib import messages
@@ -1124,6 +1125,76 @@ class TestDomainAdminWithClient(TestCase):
             ]
 
             self.assertEqual(filters, expected_filters)
+
+
+class TestDomainAdminOrdering(MockEppLib):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.admin_user = create_superuser()
+        first = datetime(2025, 1, 1, tzinfo=UTC)
+        second = datetime(2025, 1, 2, tzinfo=UTC)
+        third = datetime(2025, 1, 3, tzinfo=UTC)
+        last = datetime(2025, 1, 4, tzinfo=UTC)
+        for name, federal_type, registry_created_at, created_at, expiration in (
+            ("registry-first.example", BranchChoices.EXECUTIVE, first, last, third.date()),
+            ("alpha-tie.example", BranchChoices.EXECUTIVE, second, last, first.date()),
+            ("zulu-tie.example", BranchChoices.EXECUTIVE, None, second, second.date()),
+            ("legislative.example", BranchChoices.LEGISLATIVE, None, third, last.date()),
+        ):
+            domain = Domain.objects.create(
+                name=name, x_registry_created_at=registry_created_at, expiration_date=expiration
+            )
+            Domain.objects.filter(pk=domain.pk).update(created_at=created_at)
+            DomainInformation.objects.create(
+                domain=domain,
+                requester=cls.admin_user,
+                organization_type=DomainRequest.OrganizationChoices.FEDERAL,
+                federal_type=federal_type,
+            )
+
+    def setUp(self):
+        super().setUp()
+        self.client = Client(HTTP_HOST="localhost:8080")
+        self.client.force_login(self.admin_user)
+        self.url = reverse("admin:registrar_domain_changelist")
+
+    def assert_domain_order(self, response, expected):
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([domain.name for domain in response.context["cl"].result_list], expected)
+
+    def test_created_at_sort_uses_registry_timestamp_with_registrar_fallback(self):
+        response = self.client.get(self.url)
+        for expected in (
+            ["registry-first.example", "alpha-tie.example", "zulu-tie.example", "legislative.example"],
+            ["legislative.example", "alpha-tie.example", "zulu-tie.example", "registry-first.example"],
+        ):
+            changelist = response.context["cl"]
+            created_at_index = changelist.list_display.index("created_at_display")
+            header = list(result_headers(changelist))[created_at_index]
+            response = self.client.get(self.url + header["url_primary"])
+            self.assert_domain_order(response, expected)
+
+    def test_reported_ordering_query_ignores_action_checkbox_and_sorts_by_expiration(self):
+        response = self.client.get(self.url, {"converted_federal_types": BranchChoices.EXECUTIVE, "o": "10.0"})
+        self.assert_domain_order(response, ["alpha-tie.example", "zulu-tie.example", "registry-first.example"])
+
+    @patch.object(DomainAdmin, "actions", None)
+    @patch.object(DomainAdmin, "list_per_page", 2)
+    def test_reported_ordering_query_sorts_paginated_creation_dates_without_actions(self):
+        params = {"converted_federal_types": BranchChoices.EXECUTIVE, "o": "10.0"}
+        self.assert_domain_order(self.client.get(self.url, params), ["registry-first.example", "alpha-tie.example"])
+        self.assert_domain_order(self.client.get(self.url, {**params, "p": 2}), ["zulu-tie.example"])
+
+    def test_filtered_created_at_sort_handles_empty_results(self):
+        response = self.client.get(self.url, {"converted_federal_types": BranchChoices.JUDICIAL, "o": "-11"})
+        self.assert_domain_order(response, [])
+
+    def test_domain_name_sort(self):
+        self.assert_domain_order(
+            self.client.get(self.url, {"o": "1"}),
+            ["alpha-tie.example", "legislative.example", "registry-first.example", "zulu-tie.example"],
+        )
 
 
 class TestDomainAdminWebTest(MockEppLib, WebTest):
