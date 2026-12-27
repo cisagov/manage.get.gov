@@ -3115,6 +3115,12 @@ class BaseInvitationAdmin(ListHeaderAdmin):
         return response
 
 
+class DomainInvitationForm(forms.ModelForm):
+    class Meta:
+        model = models.DomainInvitation
+        fields = ["email", "domain", "status"]  # only show these
+
+
 class DomainInvitationAdmin(BaseInvitationAdmin):
     """Custom domain invitation admin class."""
 
@@ -3123,6 +3129,8 @@ class DomainInvitationAdmin(BaseInvitationAdmin):
         fields = "__all__"
 
     _meta = Meta()
+
+    form = DomainInvitationForm
 
     # Columns
     list_display = [
@@ -3250,7 +3258,6 @@ class DomainInvitationAdmin(BaseInvitationAdmin):
         which will be successful if a single User exists for that email; otherwise, will
         just continue to create the invitation.
         """
-
         if not change:
             domain = obj.domain
             domain_org = getattr(domain.domain_info, "portfolio", None)
@@ -3382,11 +3389,11 @@ class PortfolioInvitationAdmin(BaseInvitationAdmin):
                     user__email__iexact=requested_email, portfolio=portfolio, user__email__isnull=False
                 ).exists()
 
-                invitation_exists = (
-                    PortfolioInvitation.objects.filter(email__iexact=requested_email, portfolio=portfolio)
-                    .exclude(status=PortfolioInvitation.PortfolioInvitationStatus.RETRIEVED)
-                    .exists()
-                )
+                invitation_exists = PortfolioInvitation.objects.filter(
+                    email__iexact=requested_email,
+                    portfolio=portfolio,
+                    status=PortfolioInvitation.PortfolioInvitationStatus.INVITED,
+                ).exists()
                 if not permission_exists and not invitation_exists:
                     # if permission does not exist and invitation
                     # does not exist for a user with requested_email, send email
