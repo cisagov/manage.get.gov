@@ -24,11 +24,18 @@ updates:
     directory: "/src"
     patterns: ["*"]
     multi-ecosystem-group: "weekly-dependencies"
+    allow:
+      - dependency-type: "all"
     ignore:
       # USWDS upgrades change markup/visuals; handle in a dedicated ticket
       - dependency-name: "@uswds/uswds"
       - dependency-name: "@uswds/compile"
   - package-ecosystem: "github-actions"
     directory: "/"
+    patterns: ["*"]
+    multi-ecosystem-group: "weekly-dependencies"
+
+  - package-ecosystem: "docker"
+    directory: "/src"
     patterns: ["*"]
     multi-ecosystem-group: "weekly-dependencies"

@@ -82,6 +82,9 @@ from registrar.utility.admin_helpers import (
     get_action_needed_reason_default_email,
     get_rejection_reason_default_email,
     get_field_links_as_list,
+    get_tribal_mailing_address,
+    get_tribe_choices,
+    set_tribe_related_widgets,
 )
 from registrar.utility.constants import BranchChoices
 from registrar.utility.enums import DNSRecordTypes
@@ -104,7 +107,7 @@ from registrar.views.utility.invitation_helper import (
 )
 from registrar.views.utility.mixins import OrderableFieldsMixin
 from registrar.utility.waffle import flag_is_active_for_user
-from registrar.widgets import NoAutocompleteFilteredSelectMultiple
+from registrar.widgets import NoAutocompleteFilteredSelectMultiple, AdminTribeSelect
 
 from . import models
 from import_export import resources
@@ -926,6 +929,11 @@ class DomainRequestAdminForm(forms.ModelForm):
     class Meta:
         model = models.DomainRequest
         fields = "__all__"
+        # Tribe selection is managed by the combined fed/state selection in TribalDomainRequestAdminForm
+        exclude = (
+            "state_tribe",
+            "federal_tribe",
+        )
         widgets = {
             "current_websites": NoAutocompleteFilteredSelectMultiple("current_websites", False),
             "alternative_domains": NoAutocompleteFilteredSelectMultiple("alternative_domains", False),
@@ -1091,6 +1099,302 @@ class DomainRequestAdminForm(forms.ModelForm):
             self.add_error("investigator", error_message)
 
         return is_valid
+
+
+class TribalDomainRequestAdminForm(DomainRequestAdminForm):
+    """Supports is_embd_tribal waffle flag.  Adds the combined fed/state tribe selection to the domain request"""
+
+    tribe = forms.ChoiceField(label="Tribe name", required=False, widget=AdminTribeSelect)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        # For read-only display, Django verifies the fieldlist before calling __init__, so we have to declare tribe
+        # up top and then remove it here (Django will build the read-only text)
+        if self._meta.exclude and "tribe" in self._meta.exclude:
+            self.fields.pop("tribe", None)
+
+        domain_request = kwargs.get("instance")
+        if "tribe" in self.fields:
+            self._initialize_tribe_field(domain_request)
+        self._initialize_tribe_recognition(domain_request)
+
+    def clean(self):
+        cleaned_data = super().clean()
+        if "tribe" in self.fields and "tribe" in cleaned_data:
+            self._clean_tribe(cleaned_data)
+        return cleaned_data
+
+    def _initialize_tribe_field(self, domain_request):
+        """Build the tribe selector that combines federal and state choices"""
+        self.fields["tribe"].choices = get_tribe_choices()
+        self.fields["tribe"].widget.attrs["data-has-saved-tribe"] = "false"
+        # Set tribe value on the form if the request already has one stored
+        if domain_request:
+            if domain_request.federal_tribe_id:
+                self.initial["tribe"] = f"federal:{domain_request.federal_tribe_id}"
+                self.fields["tribe"].widget.attrs["data-has-saved-tribe"] = "true"
+            elif domain_request.state_tribe_id:
+                self.initial["tribe"] = f"state:{domain_request.state_tribe_id}"
+                self.fields["tribe"].widget.attrs["data-has-saved-tribe"] = "true"
+
+    def _initialize_tribe_recognition(self, domain_request):
+        """Prep the "Federally recognized/State recognized and "Yes" based on the selection"""
+        self._initialize_tribe_to_fed_or_state(domain_request)
+        self.tribe_recognition_label = "Federally recognized tribe"
+        self.tribe_recognition_value = ""
+
+        if self.selected_tribe_type == "state":
+            self.tribe_recognition_label = "State recognized tribe"
+
+        if self.selected_tribe_type:
+            self.tribe_recognition_value = "Yes"
+        # Currently only "Federally recognized" and "State recognized" with "Yes" or blank
+
+    def _initialize_tribe_to_fed_or_state(self, domain_request):
+        """Set the selected tribe to federal or state"""
+        self.selected_tribe_type = None
+        if "tribe" in self.fields:
+            selection = self["tribe"].value()
+            if selection:
+                # First part is tribe type, second is key
+                tribe_type = selection.split(":", 1)[0]
+                if tribe_type in ("federal", "state"):
+                    self.selected_tribe_type = tribe_type
+        elif domain_request:
+            if domain_request.federal_tribe_id:
+                self.selected_tribe_type = "federal"
+            elif domain_request.state_tribe_id:
+                self.selected_tribe_type = "state"
+            # Avoid tribe_name legacy field
+
+    def _clean_tribe(self, cleaned_data):
+        """Validation for FederalTribe or StateTribe"""
+        organization_type = cleaned_data.get("organization_type", self.instance.organization_type)
+        # Only applies for tribal requests
+        if organization_type != DomainRequest.OrganizationChoices.TRIBAL:
+            return
+        selection = cleaned_data["tribe"]
+        tribe = None
+        tribe_type = None
+        if selection:
+            # Split around the first colon, into tribe type and key ("federal:12 or state:34 for example")
+            tribe_type, pk = selection.split(":", 1)
+            if tribe_type == "state":
+                model = StateTribe
+            else:
+                model = FederalTribe
+            try:
+                tribe = model.objects.get(pk=pk)
+            except model.DoesNotExist:
+                self.add_error("tribe", "The selected tribe doesn't exist. Please select another tribe.")
+                return
+        self._set_tribe(tribe, tribe_type, cleaned_data)
+
+    def _set_tribe(self, tribe, tribe_type, cleaned_data):
+        """Keep the Domain Request tribe links, organization name, and recognition flags consistent."""
+        previous_tribe = self.instance.federal_tribe_id or self.instance.state_tribe_id
+        # If state, otherwise federal
+        if tribe_type == "state":
+            self.instance.state_tribe = tribe
+            self.instance.federal_tribe = None
+        else:
+            self.instance.state_tribe = None
+            self.instance.federal_tribe = tribe
+
+        # Don't handle previous free text tribe entries (just selected tribes)
+        if tribe or previous_tribe:
+            if tribe:
+                selected_tribe_name = str(tribe)
+                self.instance.organization_name = selected_tribe_name
+                self.instance.federally_recognized_tribe = tribe_type == "federal"
+                self.instance.state_recognized_tribe = tribe_type == "state"
+            else:
+                self.instance.organization_name = ""
+                self.instance.federally_recognized_tribe = None
+                self.instance.state_recognized_tribe = None
+
+            if "organization_name" in self.fields:
+                cleaned_data["organization_name"] = self.instance.organization_name
+
+
+class TribalPortfolioAdminForm(forms.ModelForm):
+    """Used by is_embd_tribal waffle flag."""
+
+    tribe = forms.ChoiceField(label="Tribe name", required=False, widget=AdminTribeSelect)
+
+    class Meta:
+        model = Portfolio
+        fields = "__all__"
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.tribal_mailing_address = {}
+        self.tribal_state_territory_display = ""
+        self.use_tribal_mailing_address = False
+
+        # Remove if read-only
+        if self._meta.exclude and "tribe" in self._meta.exclude:
+            self.fields.pop("tribe", None)
+        # If it exists, then lets initialize to the linked tribe
+        if "tribe" in self.fields:
+            self._initialize_tribe_field()
+        self._initialize_tribe_recognition(self.instance)
+
+        # Check if we have a linked tribe, if not then we are in a non-tribal portfolio or legacy
+        tribe = self._get_portfolio_tribe()
+        if not tribe:
+            return
+
+        self.tribal_mailing_address = get_tribal_mailing_address(tribe)
+        # Could be blank
+        if tribe.state_territory:
+            self.tribal_state_territory_display = tribe.get_state_territory_display()
+
+        # If portfolio is tribal, we will use its address
+        organization_type = self.instance.organization_type
+        if "organization_type" in self.fields:
+            organization_type = self["organization_type"].value()
+        if organization_type == Portfolio.OrganizationChoices.TRIBAL:
+            self.use_tribal_mailing_address = True
+
+        if self.use_tribal_mailing_address:
+            self._set_tribal_address_field("state_territory", tribe.state_territory)
+            self._set_tribal_address_field("address_line1", tribe.address_line1)
+            self._set_tribal_address_field("address_line2", tribe.address_line2)
+            self._set_tribal_address_field("city", tribe.city)
+            self._set_tribal_address_field("zipcode", tribe.zipcode)
+            self._set_tribal_address_field("urbanization", tribe.urbanization)
+
+    def clean(self):
+        cleaned_data = super().clean()
+        if "tribe" in self.fields and "tribe" in cleaned_data:
+            self._clean_tribe(cleaned_data)
+        return cleaned_data
+
+    def _clean_tribe(self, cleaned_data):
+        """Validation for FederalTribe or StateTribe"""
+        organization_type = cleaned_data.get("organization_type", self.instance.organization_type)
+        # Only applies for tribal portfolios
+        if organization_type != Portfolio.OrganizationChoices.TRIBAL:
+            self.instance.federal_tribe = None
+            self.instance.state_tribe = None
+            return
+
+        selection = cleaned_data["tribe"]
+        tribe = self._get_portfolio_tribe()
+        if selection and tribe is None:
+            self.add_error("tribe", "The selected tribe doesn't exist. Please select another tribe.")
+            return
+
+        existing_portfolio = False
+        if self.selected_tribe_type == "state" and tribe:
+            existing_portfolio = Portfolio.objects.exclude(pk=self.instance.pk).filter(state_tribe=tribe).exists()
+        elif self.selected_tribe_type == "federal" and tribe:
+            existing_portfolio = Portfolio.objects.exclude(pk=self.instance.pk).filter(federal_tribe=tribe).exists()
+        if existing_portfolio:
+            self.add_error("tribe", "A portfolio for this tribe already exists. Please select another tribe.")
+            return
+
+        self._set_tribe(tribe, self.selected_tribe_type, cleaned_data)
+
+    def _set_tribe(self, tribe, tribe_type, cleaned_data):
+        """Keep the portfolio's tribe links and organization name consistent."""
+        previous_tribe = self.instance.federal_tribe_id or self.instance.state_tribe_id
+        # If state, otherwise federal
+        if tribe_type == "state":
+            self.instance.state_tribe = tribe
+            self.instance.federal_tribe = None
+        else:
+            self.instance.state_tribe = None
+            self.instance.federal_tribe = tribe
+
+        # Preserve legacy organization names when there was no tribe link.
+        if tribe or previous_tribe:
+            if tribe:
+                selected_tribe_name = str(tribe)
+                self.instance.organization_name = selected_tribe_name
+            else:
+                self.instance.organization_name = None
+
+            if "organization_name" in self.fields:
+                cleaned_data["organization_name"] = self.instance.organization_name
+
+    def _initialize_tribe_field(self):
+        """Build the tribe selector that combines federal and state options"""
+        self.fields["tribe"].choices = get_tribe_choices()
+        self.fields["tribe"].widget.attrs["data-has-saved-tribe"] = "false"
+        # Set tribe value on the form if the portfolio already has one stored
+        if self.instance.federal_tribe_id:
+            self.initial["tribe"] = f"federal:{self.instance.federal_tribe_id}"
+            self.fields["tribe"].widget.attrs["data-has-saved-tribe"] = "true"
+        elif self.instance.state_tribe_id:
+            self.initial["tribe"] = f"state:{self.instance.state_tribe_id}"
+            self.fields["tribe"].widget.attrs["data-has-saved-tribe"] = "true"
+
+    def _initialize_tribe_recognition(self, portfolio):
+        """Prep the "Federally recognized/State recognized and "Yes" based on the selection"""
+        self._initialize_tribe_to_fed_or_state(portfolio)
+        self.tribe_recognition_label = "Federally recognized tribe"
+        self.tribe_recognition_value = ""
+
+        if self.selected_tribe_type == "state":
+            self.tribe_recognition_label = "State recognized tribe"
+
+        if self.selected_tribe_type:
+            self.tribe_recognition_value = "Yes"
+        # Currently only "Federally recognized" and "State recognized" with "Yes" or blank
+
+    def _initialize_tribe_to_fed_or_state(self, portfolio):
+        """Set the selected tribe to federal or state"""
+        self.selected_tribe_type = None
+        if "tribe" in self.fields:
+            selection = self["tribe"].value()
+            if selection:
+                # First part is tribe type, second is key
+                tribe_type = selection.split(":", 1)[0]
+                if tribe_type in ("federal", "state"):
+                    self.selected_tribe_type = tribe_type
+        elif portfolio:
+            if portfolio.federal_tribe_id:
+                self.selected_tribe_type = "federal"
+            elif portfolio.state_tribe_id:
+                self.selected_tribe_type = "state"
+
+    def _set_tribal_address_field(self, field_name, value):
+        # Check that the field exists
+        if field_name not in self.fields:
+            return
+
+        # Disallow manual edits
+        self.fields[field_name].disabled = True
+
+        # Set a default empty value
+        if value is None:
+            value = ""
+
+        self.initial[field_name] = value
+
+    def _get_portfolio_tribe(self):
+        tribe = None
+        if "tribe" in self.fields:
+            selection = self["tribe"].value()
+            if selection:
+                try:
+                    tribe_type, tribe_id = selection.split(":", 1)
+                    tribe_id = int(tribe_id)
+                except ValueError:
+                    return None
+                if tribe_type == "federal":
+                    tribe = FederalTribe.objects.filter(pk=tribe_id).first()
+                elif tribe_type == "state":
+                    tribe = StateTribe.objects.filter(pk=tribe_id).first()
+        else:
+            if self.instance.federal_tribe:
+                tribe = self.instance.federal_tribe
+            elif self.instance.state_tribe:
+                tribe = self.instance.state_tribe
+        return tribe
 
 
 # Based off of this excellent example: https://djangosnippets.org/snippets/10471/
@@ -2811,6 +3115,12 @@ class BaseInvitationAdmin(ListHeaderAdmin):
         return response
 
 
+class DomainInvitationForm(forms.ModelForm):
+    class Meta:
+        model = models.DomainInvitation
+        fields = ["email", "domain", "status"]  # only show these
+
+
 class DomainInvitationAdmin(BaseInvitationAdmin):
     """Custom domain invitation admin class."""
 
@@ -2819,6 +3129,8 @@ class DomainInvitationAdmin(BaseInvitationAdmin):
         fields = "__all__"
 
     _meta = Meta()
+
+    form = DomainInvitationForm
 
     # Columns
     list_display = [
@@ -2852,14 +3164,14 @@ class DomainInvitationAdmin(BaseInvitationAdmin):
 
     def get_annotated_queryset(self, queryset):
         return queryset.annotate(
-            converted_generic_org_type=Case(
+            converted_organization_type=Case(
                 # When portfolio is present, use its value instead
                 When(
                     domain__domain_info__portfolio__isnull=False,
                     then=F("domain__domain_info__portfolio__organization_type"),
                 ),
                 # Otherwise, return the natively assigned value
-                default=F("domain__domain_info__generic_org_type"),
+                default=F("domain__domain_info__organization_type"),
             ),
             converted_federal_type=Case(
                 # When portfolio is present, use its value instead
@@ -2881,7 +3193,7 @@ class DomainInvitationAdmin(BaseInvitationAdmin):
         if request.user.groups.filter(name="omb_analysts_group").exists():
             annotated_qs = self.get_annotated_queryset(qs)
             return annotated_qs.filter(
-                converted_generic_org_type=DomainRequest.OrganizationChoices.FEDERAL,
+                converted_organization_type=DomainRequest.OrganizationChoices.FEDERAL,
                 converted_federal_type=BranchChoices.EXECUTIVE,
             )
 
@@ -2894,7 +3206,7 @@ class DomainInvitationAdmin(BaseInvitationAdmin):
         if obj:
             if request.user.groups.filter(name="omb_analysts_group").exists():
                 return (
-                    obj.domain.domain_info.converted_generic_org_type == DomainRequest.OrganizationChoices.FEDERAL
+                    obj.domain.domain_info.converted_organization_type == DomainRequest.OrganizationChoices.FEDERAL
                     and obj.domain.domain_info.converted_federal_type == BranchChoices.EXECUTIVE
                 )
         return super().has_view_permission(request, obj)
@@ -2946,7 +3258,6 @@ class DomainInvitationAdmin(BaseInvitationAdmin):
         which will be successful if a single User exists for that email; otherwise, will
         just continue to create the invitation.
         """
-
         if not change:
             domain = obj.domain
             domain_org = getattr(domain.domain_info, "portfolio", None)
@@ -3078,11 +3389,11 @@ class PortfolioInvitationAdmin(BaseInvitationAdmin):
                     user__email__iexact=requested_email, portfolio=portfolio, user__email__isnull=False
                 ).exists()
 
-                invitation_exists = (
-                    PortfolioInvitation.objects.filter(email__iexact=requested_email, portfolio=portfolio)
-                    .exclude(status=PortfolioInvitation.PortfolioInvitationStatus.RETRIEVED)
-                    .exists()
-                )
+                invitation_exists = PortfolioInvitation.objects.filter(
+                    email__iexact=requested_email,
+                    portfolio=portfolio,
+                    status=PortfolioInvitation.PortfolioInvitationStatus.INVITED,
+                ).exists()
                 if not permission_exists and not invitation_exists:
                     # if permission does not exist and invitation
                     # does not exist for a user with requested_email, send email
@@ -3144,26 +3455,26 @@ class DomainInformationResource(resources.ModelResource):
 class DomainInformationAdmin(ListHeaderAdmin, ImportExportRegistrarModelAdmin):
     """Customize domain information admin class."""
 
-    class GenericOrgFilter(admin.SimpleListFilter):
+    class OrgTypeFilter(admin.SimpleListFilter):
         """Custom Generic Organization filter that accomodates portfolio feature.
         If we have a portfolio, use the portfolio's organization.  If not, use the
         organization in the Domain Information object."""
 
-        title = "generic organization"
-        parameter_name = "converted_generic_orgs"
+        title = "organization type"
+        parameter_name = "converted_org_types"
 
         def lookups(self, request, model_admin):
             # Annotate the queryset to avoid Python-side iteration
             queryset = (
                 DomainInformation.objects.annotate(
-                    converted_generic_org=Case(
+                    converted_org_type=Case(
                         When(portfolio__organization_type__isnull=False, then="portfolio__organization_type"),
-                        When(portfolio__isnull=True, generic_org_type__isnull=False, then="generic_org_type"),
+                        When(portfolio__isnull=True, organization_type__isnull=False, then="organization_type"),
                         default=Value(""),
                         output_field=CharField(),
                     )
                 )
-                .values_list("converted_generic_org", flat=True)
+                .values_list("converted_org_type", flat=True)
                 .distinct()
             )
 
@@ -3174,7 +3485,7 @@ class DomainInformationAdmin(ListHeaderAdmin, ImportExportRegistrarModelAdmin):
             if self.value():
                 return queryset.filter(
                     Q(portfolio__organization_type=self.value())
-                    | Q(portfolio__isnull=True, generic_org_type=self.value())
+                    | Q(portfolio__isnull=True, organization_type=self.value())
                 )
             return queryset
 
@@ -3184,13 +3495,13 @@ class DomainInformationAdmin(ListHeaderAdmin, ImportExportRegistrarModelAdmin):
 
     # Customize column header text
     @admin.display(description=_("Org Type"))
-    def converted_generic_org_type(self, obj):
-        return obj.converted_generic_org_type_display
+    def converted_organization_type(self, obj):
+        return obj.converted_organization_type_display
 
     # Columns
     list_display = [
         "domain",
-        "converted_generic_org_type",
+        "converted_organization_type",
         "created_at",
     ]
 
@@ -3261,7 +3572,7 @@ class DomainInformationAdmin(ListHeaderAdmin, ImportExportRegistrarModelAdmin):
     portfolio_urbanization.short_description = "Urbanization"  # type: ignore
 
     # Filters
-    list_filter = [GenericOrgFilter]
+    list_filter = [OrgTypeFilter]
 
     # Search
     search_fields = [
@@ -3446,7 +3757,6 @@ class DomainInformationAdmin(ListHeaderAdmin, ImportExportRegistrarModelAdmin):
         "portfolio_city",
         "portfolio_zipcode",
         "portfolio_urbanization",
-        "organization_type",
         "federal_type",
         "federal_agency",
         "tribe_name",
@@ -3507,11 +3817,11 @@ class DomainInformationAdmin(ListHeaderAdmin, ImportExportRegistrarModelAdmin):
 
     def get_annotated_queryset(self, queryset):
         return queryset.annotate(
-            conv_generic_org_type=Case(
+            conv_organization_type=Case(
                 # When portfolio is present, use its value instead
                 When(portfolio__isnull=False, then=F("portfolio__organization_type")),
                 # Otherwise, return the natively assigned value
-                default=F("generic_org_type"),
+                default=F("organization_type"),
             ),
             conv_federal_type=Case(
                 # When portfolio is present, use its value instead
@@ -3532,7 +3842,7 @@ class DomainInformationAdmin(ListHeaderAdmin, ImportExportRegistrarModelAdmin):
         if request.user.groups.filter(name="omb_analysts_group").exists():
             annotated_qs = self.get_annotated_queryset(qs)
             return annotated_qs.filter(
-                conv_generic_org_type=DomainRequest.OrganizationChoices.FEDERAL,
+                conv_organization_type=DomainRequest.OrganizationChoices.FEDERAL,
                 conv_federal_type=BranchChoices.EXECUTIVE,
             )
         return qs
@@ -3567,26 +3877,26 @@ class DomainRequestAdmin(ListHeaderAdmin, ImportExportRegistrarModelAdmin):
         def lookups(self, request, model_admin):
             return DomainRequest.DomainRequestStatus.choices
 
-    class GenericOrgFilter(admin.SimpleListFilter):
+    class OrgTypeFilter(admin.SimpleListFilter):
         """Custom Generic Organization filter that accomodates portfolio feature.
         If we have a portfolio, use the portfolio's organization.  If not, use the
         organization in the Domain Request object."""
 
-        title = "generic organization"
-        parameter_name = "converted_generic_orgs"
+        title = "organization type"
+        parameter_name = "converted_org_types"
 
         def lookups(self, request, model_admin):
             # Annotate the queryset to avoid Python-side iteration
             queryset = (
                 DomainRequest.objects.annotate(
-                    converted_generic_org=Case(
+                    converted_org_type=Case(
                         When(portfolio__organization_type__isnull=False, then="portfolio__organization_type"),
-                        When(portfolio__isnull=True, generic_org_type__isnull=False, then="generic_org_type"),
+                        When(portfolio__isnull=True, organization_type__isnull=False, then="organization_type"),
                         default=Value(""),
                         output_field=CharField(),
                     )
                 )
-                .values_list("converted_generic_org", flat=True)
+                .values_list("converted_org_type", flat=True)
                 .distinct()
             )
 
@@ -3597,7 +3907,7 @@ class DomainRequestAdmin(ListHeaderAdmin, ImportExportRegistrarModelAdmin):
             if self.value():
                 return queryset.filter(
                     Q(portfolio__organization_type=self.value())
-                    | Q(portfolio__isnull=True, generic_org_type=self.value())
+                    | Q(portfolio__isnull=True, organization_type=self.value())
                 )
             return queryset
 
@@ -3728,8 +4038,8 @@ class DomainRequestAdmin(ListHeaderAdmin, ImportExportRegistrarModelAdmin):
     # These fields map to @Property methods and
     # require these custom definitions to work properly
     @admin.display(description=_("Org Type"))
-    def converted_generic_org_type(self, obj):
-        return obj.converted_generic_org_type_display
+    def converted_organization_type(self, obj):
+        return obj.converted_organization_type_display
 
     @admin.display(description=_("Organization Name"))
     def converted_organization_name(self, obj):
@@ -3846,7 +4156,7 @@ class DomainRequestAdmin(ListHeaderAdmin, ImportExportRegistrarModelAdmin):
         "last_submitted_date",
         "last_status_update",
         "status",
-        "converted_generic_org_type",
+        "converted_organization_type",
         "converted_organization_name",
         "converted_federal_agency",
         "converted_federal_type",
@@ -3863,7 +4173,7 @@ class DomainRequestAdmin(ListHeaderAdmin, ImportExportRegistrarModelAdmin):
     list_filter = (
         PortfolioFilter,
         StatusListFilter,
-        GenericOrgFilter,
+        OrgTypeFilter,
         FederalTypeFilter,
         "rejection_reason",
         InvestigatorFilter,
@@ -3962,6 +4272,8 @@ class DomainRequestAdmin(ListHeaderAdmin, ImportExportRegistrarModelAdmin):
                 "fields": [
                     "federal_type",
                     "federal_agency",
+                    "tribe",
+                    "tribe_recognition",
                     "tribe_name",
                     "federally_recognized_tribe",
                     "state_recognized_tribe",
@@ -4045,6 +4357,7 @@ class DomainRequestAdmin(ListHeaderAdmin, ImportExportRegistrarModelAdmin):
         "current_websites",
         "alternative_domains",
         "status_history",
+        "tribe_recognition",
     )
 
     # Read only that we'll leverage for CISA Analysts
@@ -4101,9 +4414,9 @@ class DomainRequestAdmin(ListHeaderAdmin, ImportExportRegistrarModelAdmin):
         "portfolio_city",
         "portfolio_zipcode",
         "portfolio_urbanization",
-        "organization_type",
         "federal_type",
         "federal_agency",
+        "tribe",
         "tribe_name",
         "federally_recognized_tribe",
         "state_recognized_tribe",
@@ -4140,6 +4453,11 @@ class DomainRequestAdmin(ListHeaderAdmin, ImportExportRegistrarModelAdmin):
         fieldsets = super().get_fieldsets(request, obj)
 
         excluded_fields = set()
+        # Choose old or new tribal selection method (free text or dropdown)
+        if flag_is_active(request, "is_embd_tribal"):
+            excluded_fields.update(["tribe_name", "federally_recognized_tribe", "state_recognized_tribe"])
+        else:
+            excluded_fields.update(["tribe", "tribe_recognition"])
         feb_fields = [
             "feb_naming_requirements_details",
             "feb_purpose_choice",
@@ -4171,6 +4489,18 @@ class DomainRequestAdmin(ListHeaderAdmin, ImportExportRegistrarModelAdmin):
             fields = tuple(field for field in fields if field not in excluded_fields)
             modified_fieldsets.append((name, {**data, "fields": fields}))
         return modified_fieldsets
+
+    @admin.display(description="Tribe name")
+    def tribe(self, obj):
+        if obj:
+            return obj.tribe_display_name
+        else:
+            return ""
+
+    @admin.display(description="Tribe recognition", empty_value="")
+    def tribe_recognition(self, obj):
+        """The template displays whether it is state or federally recognized."""
+        return ""
 
     def _has_version_conflict(self, request, obj):
         """
@@ -4409,6 +4739,8 @@ class DomainRequestAdmin(ListHeaderAdmin, ImportExportRegistrarModelAdmin):
             # For fields like CharField, IntegerField, etc., the widget used is
             # straightforward and the readonly_fields list can control their behavior
             readonly_fields.extend([field.name for field in self.model._meta.fields])
+            # Need to make the tribe field read-only as well, it is not a model field
+            readonly_fields.append("tribe")
             # Add the multi-select fields to readonly_fields:
             # Complex fields like ManyToManyField require special handling
             readonly_fields.extend(["alternative_domains"])
@@ -4604,11 +4936,11 @@ class DomainRequestAdmin(ListHeaderAdmin, ImportExportRegistrarModelAdmin):
 
     def get_annotated_queryset(self, queryset):
         return queryset.annotate(
-            conv_generic_org_type=Case(
+            conv_organization_type=Case(
                 # When portfolio is present, use its value instead
                 When(portfolio__isnull=False, then=F("portfolio__organization_type")),
                 # Otherwise, return the natively assigned value
-                default=F("generic_org_type"),
+                default=F("organization_type"),
             ),
             conv_federal_type=Case(
                 # When portfolio is present, use its value instead
@@ -4634,7 +4966,7 @@ class DomainRequestAdmin(ListHeaderAdmin, ImportExportRegistrarModelAdmin):
         if request.user.groups.filter(name="omb_analysts_group").exists():
             annotated_qs = self.get_annotated_queryset(qs)
             return annotated_qs.filter(
-                conv_generic_org_type=DomainRequest.OrganizationChoices.FEDERAL,
+                conv_organization_type=DomainRequest.OrganizationChoices.FEDERAL,
                 conv_federal_type=BranchChoices.EXECUTIVE,
             )
         return qs
@@ -4646,7 +4978,7 @@ class DomainRequestAdmin(ListHeaderAdmin, ImportExportRegistrarModelAdmin):
         if obj:
             if request.user.groups.filter(name="omb_analysts_group").exists():
                 return (
-                    obj.converted_generic_org_type == DomainRequest.OrganizationChoices.FEDERAL
+                    obj.converted_organization_type == DomainRequest.OrganizationChoices.FEDERAL
                     and obj.converted_federal_type == BranchChoices.EXECUTIVE
                 )
         return super().has_view_permission(request, obj)
@@ -4658,7 +4990,7 @@ class DomainRequestAdmin(ListHeaderAdmin, ImportExportRegistrarModelAdmin):
         if obj:
             if request.user.groups.filter(name="omb_analysts_group").exists():
                 return (
-                    obj.converted_generic_org_type == DomainRequest.OrganizationChoices.FEDERAL
+                    obj.converted_organization_type == DomainRequest.OrganizationChoices.FEDERAL
                     and obj.converted_federal_type == BranchChoices.EXECUTIVE
                 )
         return super().has_change_permission(request, obj)
@@ -4683,8 +5015,18 @@ class DomainRequestAdmin(ListHeaderAdmin, ImportExportRegistrarModelAdmin):
         return combined_queryset, use_distinct
 
     def get_form(self, request, obj=None, **kwargs):
-        """Pass the 'is_omb_analyst' attribute to the form."""
+        # Use the new form for tribal selection behavior
+        if flag_is_active(request, "is_embd_tribal"):
+            kwargs["form"] = TribalDomainRequestAdminForm
+
         form = super().get_form(request, obj, **kwargs)
+
+        # Handle the fed/state tribal selection fields
+        if "tribe" in form.base_fields:
+            # Keep the related widgets on this request's field rather than a shared declared field.
+            tribe_field = copy.deepcopy(form.base_fields["tribe"])
+            form.base_fields["tribe"] = tribe_field
+            set_tribe_related_widgets(self, request, tribe_field.widget)
 
         # Store attribute in the form for template access
         form.show_contact_as_plain_text = request.user.groups.filter(name="omb_analysts_group").exists()
@@ -4968,19 +5310,19 @@ class DomainAdmin(ListHeaderAdmin, ImportExportRegistrarModelAdmin):
     resource_classes = [DomainResource]
 
     # ------- FILTERS
-    class GenericOrgFilter(admin.SimpleListFilter):
+    class OrgTypeFilter(admin.SimpleListFilter):
         """Custom Generic Organization filter that accomodates portfolio feature.
         If we have a portfolio, use the portfolio's organization.  If not, use the
         organization in the Domain Information object."""
 
-        title = "generic organization"
-        parameter_name = "converted_generic_orgs"
+        title = "organization type"
+        parameter_name = "converted_org_types"
 
         def lookups(self, request, model_admin):
             # Annotate the queryset to avoid Python-side iteration
             queryset = (
                 Domain.objects.annotate(
-                    converted_generic_org=Case(
+                    converted_org_type=Case(
                         When(
                             domain_info__isnull=False,
                             domain_info__portfolio__organization_type__isnull=False,
@@ -4989,14 +5331,14 @@ class DomainAdmin(ListHeaderAdmin, ImportExportRegistrarModelAdmin):
                         When(
                             domain_info__isnull=False,
                             domain_info__portfolio__isnull=True,
-                            domain_info__generic_org_type__isnull=False,
-                            then="domain_info__generic_org_type",
+                            domain_info__organization_type__isnull=False,
+                            then="domain_info__organization_type",
                         ),
                         default=Value(""),
                         output_field=CharField(),
                     )
                 )
-                .values_list("converted_generic_org", flat=True)
+                .values_list("converted_org_type", flat=True)
                 .distinct()
             )
 
@@ -5007,7 +5349,7 @@ class DomainAdmin(ListHeaderAdmin, ImportExportRegistrarModelAdmin):
             if self.value():
                 return queryset.filter(
                     Q(domain_info__portfolio__organization_type=self.value())
-                    | Q(domain_info__portfolio__isnull=True, domain_info__generic_org_type=self.value())
+                    | Q(domain_info__portfolio__isnull=True, domain_info__organization_type=self.value())
                 )
             return queryset
 
@@ -5099,11 +5441,11 @@ class DomainAdmin(ListHeaderAdmin, ImportExportRegistrarModelAdmin):
 
     def get_annotated_queryset(self, queryset):
         return queryset.annotate(
-            converted_generic_org_type=Case(
+            converted_organization_type=Case(
                 # When portfolio is present, use its value instead
                 When(domain_info__portfolio__isnull=False, then=F("domain_info__portfolio__organization_type")),
                 # Otherwise, return the natively assigned value
-                default=F("domain_info__generic_org_type"),
+                default=F("domain_info__organization_type"),
             ),
             converted_federal_agency=Case(
                 # When portfolio is present, use its value instead
@@ -5164,7 +5506,7 @@ class DomainAdmin(ListHeaderAdmin, ImportExportRegistrarModelAdmin):
         )
 
     # Filters
-    list_filter = [DnsEnrolledFilter, GenericOrgFilter, FederalTypeFilter, "state"]
+    list_filter = [DnsEnrolledFilter, OrgTypeFilter, FederalTypeFilter, "state"]
 
     # ------- END FILTERS
 
@@ -5175,7 +5517,7 @@ class DomainAdmin(ListHeaderAdmin, ImportExportRegistrarModelAdmin):
     list_display = [
         "name",
         "enrolled_dns_hosting_display",
-        "converted_generic_org_type",
+        "converted_organization_type",
         "converted_federal_type",
         "converted_federal_agency",
         "converted_organization_name",
@@ -5218,17 +5560,17 @@ class DomainAdmin(ListHeaderAdmin, ImportExportRegistrarModelAdmin):
 
     # ------- Domain Information Fields
 
-    # --- Generic Org Type
+    # --- Organization Type
     # Use converted value in the table
     @admin.display(description=_("Org Type"))
-    def converted_generic_org_type(self, obj):
-        return obj.domain_info.converted_generic_org_type_display
+    def converted_organization_type(self, obj):
+        return obj.domain_info.converted_organization_type_display
 
-    converted_generic_org_type.admin_order_field = "converted_generic_org_type"  # type: ignore
+    converted_organization_type.admin_order_field = "converted_organization_type"  # type: ignore
 
     # Use native value for the change form
-    def generic_org_type(self, obj):
-        return obj.domain_info.get_generic_org_type_display()
+    def organization_type(self, obj):
+        return obj.domain_info.get_organization_type_display()
 
     # --- Federal Agency
     @admin.display(description=_("Federal Agency"))
@@ -5648,7 +5990,7 @@ class DomainAdmin(ListHeaderAdmin, ImportExportRegistrarModelAdmin):
         # Check if user is in OMB analysts group
         if request.user.groups.filter(name="omb_analysts_group").exists():
             return qs.filter(
-                converted_generic_org_type=DomainRequest.OrganizationChoices.FEDERAL,
+                converted_organization_type=DomainRequest.OrganizationChoices.FEDERAL,
                 converted_federal_type=BranchChoices.EXECUTIVE,
             )
         return qs
@@ -5660,7 +6002,7 @@ class DomainAdmin(ListHeaderAdmin, ImportExportRegistrarModelAdmin):
         if obj:
             if request.user.groups.filter(name="omb_analysts_group").exists():
                 return (
-                    obj.domain_info.converted_generic_org_type == DomainRequest.OrganizationChoices.FEDERAL
+                    obj.domain_info.converted_organization_type == DomainRequest.OrganizationChoices.FEDERAL
                     and obj.domain_info.converted_federal_type == BranchChoices.EXECUTIVE
                 )
         return super().has_view_permission(request, obj)
@@ -5961,11 +6303,12 @@ class PortfolioAdmin(ListHeaderAdmin):
     fieldsets = [
         # created_on is the created_at field
         (None, {"fields": ["requester", "created_on", "notes", "agency_seal"]}),
-        ("Type of organization", {"fields": ["organization_type", "federal_type"]}),
+        ("Type of organization", {"fields": ["organization_type", "tribe_recognition", "federal_type"]}),
         (
             "Organization name and mailing address",
             {
                 "fields": [
+                    "tribe",
                     "organization_name",
                     "federal_agency",
                 ]
@@ -5995,11 +6338,12 @@ class PortfolioAdmin(ListHeaderAdmin):
     # This is the fieldset display when adding a new model
     add_fieldsets = [
         (None, {"fields": ["requester", "notes"]}),
-        ("Type of organization", {"fields": ["organization_type"]}),
+        ("Type of organization", {"fields": ["organization_type", "tribe_recognition"]}),
         (
             "Organization name and mailing address",
             {
                 "fields": [
+                    "tribe",
                     "organization_name",
                     "federal_agency",
                     "state_territory",
@@ -6024,6 +6368,7 @@ class PortfolioAdmin(ListHeaderAdmin):
         # display the custom methods display_admins amd display_members in the admin form if
         # they are readonly.
         "federal_type",
+        "tribe_recognition",
         "domains",
         "domain_requests",
         "suborganizations",
@@ -6183,12 +6528,38 @@ class PortfolioAdmin(ListHeaderAdmin):
         "senior_official",
     ]
 
+    @admin.display(description="Tribe name", empty_value="")
+    def tribe(self, obj):
+        tribe_name = ""
+        if obj.federal_tribe:
+            tribe_name = str(obj.federal_tribe)
+        elif obj.state_tribe:
+            tribe_name = str(obj.state_tribe)
+        return tribe_name
+
+    @admin.display(description="Tribe recognition", empty_value="")
+    def tribe_recognition(self, obj):
+        """Whether a tribe is state or federally recognized."""
+        return ""
+
     def get_fieldsets(self, request, obj=None):
         """Override of the default get_fieldsets definition to add an add_fieldsets view"""
         # This is the add view if no obj exists
         if not obj:
-            return self.add_fieldsets
-        return super().get_fieldsets(request, obj)
+            fieldsets = self.add_fieldsets
+        else:
+            fieldsets = super().get_fieldsets(request, obj)
+
+        if flag_is_active(request, "is_embd_tribal"):
+            return fieldsets
+        else:
+            # Follow DomainRequestAdmin.get_fieldsets to remove the tribal fields if waffle is off
+            modified_fieldsets = []
+            for name, data in fieldsets:
+                fields = data.get("fields", [])
+                fields = tuple(field for field in fields if field not in ("tribe", "tribe_recognition"))
+                modified_fieldsets.append((name, {**data, "fields": fields}))
+            return modified_fieldsets
 
     def get_readonly_fields(self, request, obj=None):
         """Set the read-only state on form elements.
@@ -6203,6 +6574,8 @@ class PortfolioAdmin(ListHeaderAdmin):
             # For fields like CharField, IntegerField, etc., the widget used is
             # straightforward and the readonly_fields list can control their behavior
             readonly_fields.extend([field.name for field in self.model._meta.fields])
+            if flag_is_active(request, "is_embd_tribal"):
+                readonly_fields.append("tribe")
 
         # Make senior_official readonly for federal organizations
         if obj and obj.organization_type == obj.OrganizationChoices.FEDERAL:
@@ -6217,6 +6590,8 @@ class PortfolioAdmin(ListHeaderAdmin):
         # Return restrictive Read-only fields for OMB analysts
         if request.user.groups.filter(name="omb_analysts_group").exists():
             readonly_fields.extend([field for field in self.omb_analyst_readonly_fields])
+            if flag_is_active(request, "is_embd_tribal"):
+                readonly_fields.append("tribe")
             return readonly_fields
         # Return restrictive Read-only fields for analysts and
         # users who might not belong to groups
@@ -6289,7 +6664,16 @@ class PortfolioAdmin(ListHeaderAdmin):
 
     def get_form(self, request, obj=None, **kwargs):
         """Pass the 'is_omb_analyst' attribute to the form."""
+        if flag_is_active(request, "is_embd_tribal"):
+            kwargs["form"] = TribalPortfolioAdminForm
+
         form = super().get_form(request, obj, **kwargs)
+
+        # Copy the tribe field before configuring widgets based on permissions.
+        if "tribe" in form.base_fields:
+            tribe_field = copy.deepcopy(form.base_fields["tribe"])
+            form.base_fields["tribe"] = tribe_field
+            set_tribe_related_widgets(self, request, tribe_field.widget)
 
         # Store attribute in the form for template access
         self.is_omb_analyst = request.user.groups.filter(name="omb_analysts_group").exists()
