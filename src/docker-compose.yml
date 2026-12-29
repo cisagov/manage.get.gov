@@ -154,7 +154,7 @@ services:
     links:
       - app:getgov-test
     ports:
-      - "7900:7900"  # noVNC web viewer
+      - "127.0.0.1:7900:7900"  # noVNC web viewer
     environment:
       - PLAYWRIGHT_BASE_URL=http://getgov-test:8080
       # Shared Chromium cache so the long-running container (circleci user)

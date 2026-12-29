@@ -117,7 +117,7 @@ SECRET_ENCRYPT_METADATA = secret_encrypt_metadata
 BASE_URL = env_base_url
 
 # Controls local-specific toggles
-IS_LOCAL = ("localhost" or "getgov-test") in env_base_url
+IS_LOCAL = "localhost" in env_base_url or "getgov-test" in env_base_url
 
 # Dev-only Playwright session seeding (registrar/views/dev_playwright.py).
 # Needs an explicit opt-in AND a local debug environment; can never be on in cloud.gov.
