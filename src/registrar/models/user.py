@@ -314,6 +314,7 @@ class User(AbstractUser):
         set the verification "type" defined in VerificationTypeChoices.
         """
         email_or_username = self.email if self.email else self.username
+        logger.info("EMAILTEST", self.email)
         retrieved = DomainInvitation.DomainInvitationStatus.RETRIEVED
         verification_type = self.get_verification_type_from_email(email_or_username, invitation_status=retrieved)
 
@@ -353,6 +354,7 @@ class User(AbstractUser):
         else:
             verification_type = cls.VerificationTypeChoices.REGULAR
 
+        logger.info("VERIxFICATION TYPE", verification_type)
         return verification_type
 
     def check_domain_invitations_on_login(self):
