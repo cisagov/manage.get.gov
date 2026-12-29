@@ -192,7 +192,6 @@ const teardownForm = (switcher) => {
     const req = switcher.pending;
     const refs = refsFor(req, switcher.target);
     const form = document.querySelector(refs.form);
-    let didHtmxSwapHappen = false;
     if(req.type === "edit"){
         if(form){
             // After a failed save the row holds the rejected values; clear both errors inline and top,
@@ -212,20 +211,28 @@ const teardownForm = (switcher) => {
         // then re-fetch a clean form on error, otherwise blank the live fields in place.
         const hadError = !!form?.querySelector(".usa-error-message");
         clearRecordForm(form);
-        if(hadError){
-            didHtmxSwapHappen = true;
+        if (hadError) {
             const target = switcher.target;
-            document.getElementById("dnsrecords-form-container").addEventListener('htmx:afterSwap', ()=>{
-                switcher.switchForm(target);
-         }, { once: true})  
-          refreshForm(refs.form, form.getAttribute("hx-post"));
-        } else {
-            form?.querySelectorAll(FIELD_SELECTOR).forEach(el => { el.value = ""; });
-            const typeField = document.getElementById("id_type");
-            if(typeField) typeField.value = "";
+            const finishRefresh = () => {
+                if (switcher.pending !== req) return;
+
+                const refreshedForm = switcher.container.querySelector(refs.form);
+                if (refreshedForm && refreshedForm !== form) {
+                    switcher.switchForm(target);
+                } else {
+                    switcher.resetPendingAndTarget();
+                }
+            };
+            Promise.resolve(refreshForm(refs.form, form.getAttribute("hx-post")))
+                .then(finishRefresh, finishRefresh);
+            return;
         }
+
+        form?.querySelectorAll(FIELD_SELECTOR).forEach(el => { el.value = ""; });
+        const typeField = document.getElementById("id_type");
+        if (typeField) typeField.value = "";
     }
-    !didHtmxSwapHappen && switcher.switchForm();
+    switcher.switchForm();
 };
 
 
@@ -302,6 +309,7 @@ export function initDNSRecordCancelModal(){
     if(!container || !confirmButton) return;
     
     const editFormSwitcher = new EditFormSwitcher(container);
+    const recordTypeSwitcher = new RecordSelectTypeSwitcher(container);
     
     container.addEventListener("click", (e) => {
         if(!e.target.closest(".js-dnsrecord-add-cancel")) return;
@@ -324,84 +332,42 @@ export function initDNSRecordCancelModal(){
         onCancel(editFormSwitcher);
     });
     
-    const getSwitcher = ()=>{
-            if(recordTypeSwitcher.pending){
-                return recordTypeSwitcher;
+    const getSwitcher = () => {
+        if (recordTypeSwitcher.pending) return recordTypeSwitcher;
+        if (editFormSwitcher.pending) return editFormSwitcher;
+    };
+
+    const modalSwitchers = [
+        [recordTypeSwitcher.modalDict.toggle, recordTypeSwitcher],
+        [editFormSwitcher.modalDict.toggle, editFormSwitcher],
+        ["toggle-cancel-add-dnsrecord", editFormSwitcher],
+    ];
+
+    for (const [id, switcher] of modalSwitchers) {
+        const overlay = document.getElementById(id)?.querySelector(".usa-modal-overlay");
+        if (!overlay) continue;
+
+        overlay.addEventListener("keydown", (e) => {
+            if (e.key === "Escape") {
+                switcher.resetPendingAndTarget();
             }
-            if(editFormSwitcher.pending){
-                return editFormSwitcher;
+        });
+
+        overlay.addEventListener("click", (e) => {
+            // Confirmation closes the modal with a click of its own.
+            if (!switcher.pending || switcher.pending.fromConfirmButton) return;
+
+            if (e.target.closest(".js-confirm-button-dns-record-switcher")) {
+                switcher.pending.fromConfirmButton = true;
+                const focusId = getFocusId(switcher.pending, switcher.target);
+                teardownForm(switcher);
+
+                overlay.querySelector("[data-close-modal]").click();
+                document.getElementById(focusId)?.focus();
+            } else if (e.target === overlay || e.target.closest("[data-close-modal]")) {
+                switcher.resetPendingAndTarget();
             }
-
-            return;
-    }
-
-    const resetSwitcherValues = ()=>{
-        const switcher = getSwitcher();
-        if(!switcher){
-                return;
-        }
-        
-        if(switcher.isRecordType){
-            switcher.switchForm(switcher.pending.recordId);
-        }
-        else{
-            switcher.resetPendingAndTarget();
-        }
-
-    }
-    
-    const modalOverallOverlays = document.querySelectorAll('.usa-modal-overlay:not([aria-controls="delete-dns-record-modal"])');
-
-    for(const modalOl of modalOverallOverlays){
-        modalOl.addEventListener("keydown", (e)=>{
-         if(e.key === "Escape"){
-            resetSwitcherValues();
-        }}
-        )
-
-        modalOl.addEventListener("click", (e)=> {
-            if(e.target.matches(".js-confirm-button-dns-record-switcher")){
-            const switcher = getSwitcher()
-            if(!switcher){
-                return;
-            }   
-
-
-            switcher.pending.fromConfirmButton = true;
-            const focusId = getFocusId(switcher.pending, switcher.target);
-        
-            teardownForm(
-            switcher,
-            container
-            );
-
-            
-            modalOl.querySelector("[data-close-modal]").click();
-            document.getElementById(focusId).focus();
-            }
-
-            if(e.target.matches("[data-close-modal]")){
-                if(e.isTrusted){
-                    resetSwitcherValues();
-                }
-            }
-
-            const recordTypeModalOverlay = recordTypeSwitcher.modalDict["toggle"];
-            if(e.target.matches(`[aria-controls="${recordTypeModalOverlay}"`)){ 
-                resetSwitcherValues();
-            }
-
-            const editTypeModalOverlay = editFormSwitcher.modalDict["toggle"];
-            if(e.target.matches(`[aria-controls="${editTypeModalOverlay}]"`)){
-                resetSwitcherValues();
-            }
-
-            if(e.target.matches('[aria-controls="toggle-cancel-add-dnsrecord"]')){
-                resetSwitcherValues();
-             }
-
-            }
-        )
+        });
     }
 
     document.getElementById("confirm-delete-record-button").addEventListener("click",() => {
@@ -415,30 +381,19 @@ export function initDNSRecordCancelModal(){
                 }
             }
      )
+    editButtonEventListener(editFormSwitcher, recordTypeSwitcher);
 
+    // Intercept native changes before Alpine or the label and preview handlers see them.
+    // The active type is restored immediately. Only an accepted change updates the form.
+    container.addEventListener("change", (e) => {
+        if (!e.target.matches("#id_type") || !e.isTrusted) return;
 
-        
-
-    const recordTypeSwitcher = new RecordSelectTypeSwitcher(container);
-    // add edit button event listener
-    editButtonEventListener(editFormSwitcher, recordTypeSwitcher)
-
-
-    // grabbing from form container to add event listener to select type form, since select type form is a swapped element
-    container.addEventListener("change", (e)=> {
-        if(e.target.matches("#id_type")){
-            if(!e.isTrusted){
-                return;
-            }
-            // Pauses the swap until unsaved changes are handled from the user, then programmatically updates the type.
-            e.stopPropagation()
-            const index = e.target.selectedIndex;
-            recordTypeSwitcher.setTarget(index);
-            recordTypeSwitcher.attemptOpen();
-            recordTypeSwitcher.updateSelectedType(recordTypeSwitcher.pending.recordId);
-            onCancel(recordTypeSwitcher)
-            }
-    }, true)
+        e.stopPropagation();
+        recordTypeSwitcher.setTarget(e.target.selectedIndex);
+        recordTypeSwitcher.attemptOpen();
+        e.target.selectedIndex = recordTypeSwitcher.pending.recordId ?? 0;
+        onCancel(recordTypeSwitcher);
+    }, true);
 
     document.getElementById('add-dnsrecord-button').addEventListener("click", (e) => {
             editFormSwitcher.setTarget(0);
