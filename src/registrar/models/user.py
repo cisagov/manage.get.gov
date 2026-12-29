@@ -286,7 +286,7 @@ class User(AbstractUser):
     def needs_identity_verification(cls, email, uuid):
         """A method used by our oidc classes to test whether a user needs email/uuid verification
         or the full identity PII verification"""
-
+        print("Needs identity verification")
         # An existing user who is a domain manager of a domain (that is,
         # they have an entry in UserDomainRole for their User)
         try:
@@ -306,6 +306,7 @@ class User(AbstractUser):
         # Checks if the user needs verification.
         # The user needs identity verification if they don't meet
         # any special criteria, i.e. we are validating them "regularly"
+        print("VERIFCIATION Type", verification_type)
         return verification_type == cls.VerificationTypeChoices.REGULAR
 
     def set_user_verification_type(self):
@@ -314,7 +315,7 @@ class User(AbstractUser):
         set the verification "type" defined in VerificationTypeChoices.
         """
         email_or_username = self.email if self.email else self.username
-        logger.info("EMAILTEST", self.email)
+        print("EMAILTEST", self.email)
         retrieved = DomainInvitation.DomainInvitationStatus.RETRIEVED
         verification_type = self.get_verification_type_from_email(email_or_username, invitation_status=retrieved)
 
@@ -329,13 +330,16 @@ class User(AbstractUser):
 
             # If you joined BEFORE the oldest invitation was created, then you were verified normally.
             # (See logic in get_verification_type_from_email)
+            print(invitation)
+            print("This condition is", self.date_joined, invitation.created_at)
             if not invitation and self.date_joined < invitation.created_at:
+                print("This condition is met ", invitation)
                 verification_type = User.VerificationTypeChoices.REGULAR
 
         self.verification_type = verification_type
 
     @classmethod
-    def get_verification_type_from_email(cls, email, invitation_status=DomainInvitation.DomainInvitationStatus.INVITED):
+    def  get_verification_type_from_email(cls, email, invitation_status=DomainInvitation.DomainInvitationStatus.INVITED):
         """Retrieves the verification type based off of a provided email address"""
 
         verification_type = None
@@ -354,7 +358,7 @@ class User(AbstractUser):
         else:
             verification_type = cls.VerificationTypeChoices.REGULAR
 
-        logger.info("VERIxFICATION TYPE", verification_type)
+        print("VERIxFICATION TYPE", verification_type)
         return verification_type
 
     def check_domain_invitations_on_login(self):
