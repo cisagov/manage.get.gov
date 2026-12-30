@@ -120,7 +120,7 @@ jobs:
       DJANGO_BASE_URL: http://localhost:8080
       DJANGO_SECRET_KEY: ci-test-only-not-a-real-secret-key
       DJANGO_SETTINGS_MODULE: registrar.config.settings
-      DATABASE_URL: postgres://user:feedabee@db/app
+      DATABASE_URL: postgres://user:feedabee@localhost:5432/app
       REGISTRY_CL_ID: nothing
       REGISTRY_HOSTNAME: localhost
       REGISTRY_PASSWORD: nothing
