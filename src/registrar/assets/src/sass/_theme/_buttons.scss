@@ -108,7 +108,11 @@ a.usa-button--outline:visited {
   box-shadow: inset 0 0 0 2px color('primary');
   color: color('primary');
 }
-  
+
+.register-form-step a.usa-button--outline:visited {
+  color: color('primary');
+}
+
 a.usa-button--outline:hover,
 a.usa-button--outline:focus {
   box-shadow: inset 0 0 0 2px color('primary-dark');

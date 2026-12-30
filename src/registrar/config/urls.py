@@ -72,6 +72,13 @@ for step, view in [
 ]:
     domain_request_urls.append(path(f"<int:domain_request_pk>/{step}/", view.as_view(), name=step))
 
+domain_request_urls.append(
+    path(
+        "<int:domain_request_pk>/tribal_government/limited/",
+        views.TribalGovernmentLimited.as_view(),
+        name="tribal_government_limited",
+    )
+)
 
 urlpatterns = [
     path("", views.index, name="home"),
@@ -438,4 +445,13 @@ if settings.DEBUG and "debug_toolbar" in settings.INSTALLED_APPS and not setting
 
     urlpatterns += [
         path("__debug__/", include(debug_toolbar.urls)),
+    ]
+
+# Dev-only Playwright seed/purge endpoints; never in prod.
+if settings.PLAYWRIGHT_SEED_ENABLED:
+    from registrar.views.dev_playwright import playwright_purge, playwright_seed
+
+    urlpatterns += [
+        path("api/v1/dev/playwright-seed", playwright_seed, name="dev-playwright-seed"),
+        path("api/v1/dev/playwright-purge", playwright_purge, name="dev-playwright-purge"),
     ]
