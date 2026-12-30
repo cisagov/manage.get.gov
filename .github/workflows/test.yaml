@@ -114,7 +114,6 @@ jobs:
           fi
 
   python-coverage:
-    name: Python Coverage
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -144,7 +143,7 @@ jobs:
             python -m coverage run --rcfile=/tmp/coveragerc manage.py test &&
             python -m coverage report --rcfile=/tmp/coveragerc
           "
-          docker cp coverage-run:.coverage ./.coverage
+          docker cp coverage-run:/app/.coverage ./.coverage
           docker rm -f coverage-run
 
       - name: Move coverage.json to repo root
