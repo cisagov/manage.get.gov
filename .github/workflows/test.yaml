@@ -121,6 +121,7 @@ jobs:
       DJANGO_SECRET_KEY: ci-test-only-not-a-real-secret-key
       DJANGO_SETTINGS_MODULE: registrar.config.settings
       DATABASE_URL: postgres://user:feedabee@db/app
+      REGISTRY_CL_ID: nothing
 
     steps:
       - uses: actions/checkout@v4
