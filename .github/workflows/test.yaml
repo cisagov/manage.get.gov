@@ -116,6 +116,9 @@ jobs:
   python-coverage:
     name: Python Coverage
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
     env:
       DJANGO_BASE_URL: http://localhost:8080
       DJANGO_SECRET_KEY: ci-test-only-not-a-real-secret-key
@@ -126,26 +129,26 @@ jobs:
       REGISTRY_PASSWORD: nothing
 
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          python-version: "3.14"
-          cache: pip
-
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install -r src/requirements.txt
-          python -m pip install coverage==7.18.1
+          ref: ${{ env.CHECKOUT_REF }}
 
       - name: Run Django tests with coverage
-        working-directory: src
+        working-directory: ./src
         run: |
-          python -m coverage erase
-          python -m coverage run --source='.' manage.py test
-          python -m coverage report
-          python -m coverage json
+          docker compose run --rm app sh -lc "
+            python -m pip install --no-deps coverage==7.18.1 &&
+            python -m coverage erase &&
+            python -m coverage run --source='.' manage.py test &&
+            python -m coverage report &&
+            python -m coverage json
+          "
+
+      - name: Move coverage.json to repo root
+        run: |
+          if [ -f src/coverage.json ]; then
+            mv src/coverage.json coverage.json
+          fi
 
       - name: Post coverage comment
         uses: py-cov-action/python-coverage-comment-action@v4.1
