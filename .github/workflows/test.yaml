@@ -137,11 +137,11 @@ jobs:
         run: |
           docker rm -f coverage-run >/dev/null 2>&1 || true
           docker compose run --name coverage-run app sh -lc "
-            printf '[run]\nrelative_files = true\nsource = .\n' > /tmp/coveragerc &&
             python -m pip install --no-deps coverage==7.18.1 &&
             python -m coverage erase &&
-            python -m coverage run --rcfile=/tmp/coveragerc manage.py test &&
-            python -m coverage report --rcfile=/tmp/coveragerc
+            python -m coverage run manage.py test &&
+            python -m coverage combine &&
+            python -m coverage report | tail -n 20
           "
           docker cp coverage-run:/app/.coverage ./.coverage
           docker rm -f coverage-run
