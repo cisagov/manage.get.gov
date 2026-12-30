@@ -3,3 +3,19 @@ line-length=120
 
 [tool.mypy]
 ignore_missing_imports = true
+
+[tool.coverage.run]
+source = ["."]
+branch = true
+parallel = true
+omit = [
+    "*/migrations/*",
+    "*/tests/*",
+    "manage.py",
+    "*/wsgi.py",
+    "*/asgi.py",
+]
+
+[tool.coverage.report]
+show_missing = true
+skip_empty = true
