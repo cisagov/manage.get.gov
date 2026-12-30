@@ -19,7 +19,7 @@ def backwards(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("registrar", "0201_rename_generic_org_type_domaininformation_organization_type_and_more"),
+        ("registrar", "0202_domaininvitation_expire_at_and_more"),
     ]
 
     operations = [
