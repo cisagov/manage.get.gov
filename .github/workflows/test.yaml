@@ -131,7 +131,8 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r src/requirements.txt coverage
+          python -m pip install -r src/requirements.txt
+          python -m pip install coverage==7.18.1
 
       - name: Run Django tests with coverage
         run: |
