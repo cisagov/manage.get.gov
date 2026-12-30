@@ -103,6 +103,7 @@ URL_PERMISSIONS = {
     "export_data_type_user": [ALL],
     # API endpoints
     "get-senior-official-from-federal-agency-json": [IS_CISA_ANALYST, IS_FULL_ACCESS, IS_OMB_ANALYST],
+    "get-tribe-details-json": [IS_CISA_ANALYST, IS_FULL_ACCESS, IS_OMB_ANALYST],
     "get-portfolio-json": [IS_CISA_ANALYST, IS_FULL_ACCESS, IS_OMB_ANALYST],
     "get-suborganization-list-json": [IS_CISA_ANALYST, IS_FULL_ACCESS, IS_OMB_ANALYST],
     "get-federal-and-portfolio-types-from-federal-agency-json": [IS_CISA_ANALYST, IS_FULL_ACCESS, IS_OMB_ANALYST],
@@ -123,6 +124,7 @@ URL_PERMISSIONS = {
     "finished": [HAS_PORTFOLIO_DOMAIN_REQUESTS_EDIT, IS_DOMAIN_REQUEST_REQUESTER],
     "organization_type": [HAS_PORTFOLIO_DOMAIN_REQUESTS_EDIT, IS_DOMAIN_REQUEST_REQUESTER],
     "tribal_government": [HAS_PORTFOLIO_DOMAIN_REQUESTS_EDIT, IS_DOMAIN_REQUEST_REQUESTER],
+    "tribal_government_limited": [HAS_PORTFOLIO_DOMAIN_REQUESTS_EDIT, IS_DOMAIN_REQUEST_REQUESTER],
     "organization_federal": [HAS_PORTFOLIO_DOMAIN_REQUESTS_EDIT, IS_DOMAIN_REQUEST_REQUESTER],
     "organization_contact": [HAS_PORTFOLIO_DOMAIN_REQUESTS_EDIT, IS_DOMAIN_REQUEST_REQUESTER],
     "about_your_organization": [HAS_PORTFOLIO_DOMAIN_REQUESTS_EDIT, IS_DOMAIN_REQUEST_REQUESTER],
@@ -152,6 +154,10 @@ UNCHECKED_URLS = [
     "todo",
     "logout",
     "version",
+    # Dev-only endpoints — only registered when IS_PRODUCTION is False
+    # (see registrar/views/dev_playwright.py and registrar/config/urls.py).
+    "dev-playwright-seed",
+    "dev-playwright-purge",
 ]
 
 

@@ -12,7 +12,7 @@
     </div>
 </div>
 
-<!-- RecordType number goes by this indices in this list ['-Select-', 'A', 'AAAA', 'CNAME', 'MX', 'PTR', 'TXT'] -->
+<!-- RecordType number goes by the indices in this list ['-Select-', 'A', 'AAAA', 'CNAME', 'MX', 'PTR', 'TXT'] -->
 
 <div x-cloak x-show="recordType" x-cloak>
 
@@ -40,13 +40,13 @@
 
     <div class="margin-bottom-2">
         {% with add_group_class="usa-form-group--unstyled-error" %}
-            {% input_with_errors form.comment %} 
+            {% input_with_errors form.comment %}
             <div class="usa-character-count__status usa-hint comment-character-count">
             <!-- Hardcorded character limits for the comment field should be removed if/when the dns record model is updated -->
-           
+
             {{ 100|remaining_characters_text:form.comment.value }}
             </div>
-    
+
         {% endwith %}
     </div>
 

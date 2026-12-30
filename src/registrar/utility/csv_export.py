@@ -396,8 +396,9 @@ class MemberExport(BaseExport):
 
         # Legacy invitations
         invitations = (
-            PortfolioInvitation.objects.exclude(status=PortfolioInvitation.PortfolioInvitationStatus.RETRIEVED)
-            .filter(portfolio=portfolio)
+            PortfolioInvitation.objects.filter(
+                portfolio=portfolio, status=PortfolioInvitation.PortfolioInvitationStatus.INVITED
+            )
             .annotate(
                 first_name=Value(None, output_field=CharField()),
                 last_name=Value(None, output_field=CharField()),

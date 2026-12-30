@@ -244,6 +244,12 @@ class Client(oic.Client):
                 # There is a time desync issue between login.gov and cloud
                 # this addresses that by adding a clock skew.
                 skew=10,
+                # Lifetime (in seconds) of the private_key_jwt client assertion that we send to the
+                # token endpoint. oic sets the JWT's exp claim itself as (time now + lifetime); it has no
+                # parameter for an absolute exp. The default is 600 seconds, and login.gov requires 300
+                # seconds. Set here as 240 for some margin in case of clock differences with the server that
+                # checks this value.
+                lifetime=240,
             )
         except Exception as err:
             logger.error(err)

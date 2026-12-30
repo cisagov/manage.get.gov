@@ -26,6 +26,7 @@ from botocore.config import Config
 import json
 import logging
 import traceback
+from django.core.exceptions import PermissionDenied
 from django.utils.log import ServerFormatter
 from ..logging_context import get_user_log_context
 
@@ -117,7 +118,13 @@ SECRET_ENCRYPT_METADATA = secret_encrypt_metadata
 BASE_URL = env_base_url
 
 # Controls local-specific toggles
-IS_LOCAL = "localhost" in env_base_url
+IS_LOCAL = "localhost" in env_base_url or "getgov-test" in env_base_url
+
+# Dev-only Playwright session seeding (registrar/views/dev_playwright.py).
+# Needs an explicit opt-in AND a local debug environment; can never be on in cloud.gov.
+PLAYWRIGHT_SEED_ENABLED = (
+    env.bool("PLAYWRIGHT_SEED_ENABLED", default=False) and DEBUG and IS_LOCAL and not IS_PRODUCTION
+)
 
 # Applications are modular pieces of code.
 # They are provided by Django, by third-parties, or by yourself.
@@ -387,6 +394,7 @@ WAFFLE_FLAG_MODEL = "registrar.WaffleFlag"
 # Content-Security-Policy configuration for django-csp 4.0+ New format required
 CONTENT_SECURITY_POLICY = {
     "DIRECTIVES": {
+        "base-uri": (SELF,),
         "connect-src": [
             SELF,
             "https://www.google-analytics.com/",
@@ -569,6 +577,16 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(log_record, ensure_ascii=False)
 
 
+class OmitPermissionDeniedTraceback(logging.Filter):
+    """Keep the one-line 403 log entry but drop the traceback for permission denials."""
+
+    def filter(self, record):
+        if record.exc_info and isinstance(record.exc_info[1], PermissionDenied):
+            record.exc_info = None
+            record.exc_text = None
+        return True
+
+
 class JsonServerFormatter(ServerFormatter):
     """Formats server logs into JSON for better parsing"""
 
@@ -628,6 +646,11 @@ LOGGING = {
             "()": JsonFormatter,
         },
     },
+    "filters": {
+        "omit_permission_denied_traceback": {
+            "()": OmitPermissionDeniedTraceback,
+        },
+    },
     # define where log messages will be sent
     # each logger can have one or more handlers
     "handlers": {
@@ -674,6 +697,7 @@ LOGGING = {
         # Django's runserver requests
         "django.request": {
             "handlers": ["django.server"],
+            "filters": ["omit_permission_denied_traceback"],
             "level": "INFO",
             "propagate": False,
         },
@@ -732,6 +756,11 @@ LOGIN_URL = "/openid/login"
 LOGIN_REQUIRED_IGNORE_PATHS = [
     r"/openid/(.+)$",
 ]
+
+if PLAYWRIGHT_SEED_ENABLED:
+    LOGIN_REQUIRED_IGNORE_PATHS.append(
+        r"/api/v1/dev/playwright-(seed|purge)/?$",
+    )
 
 # where to go after logging out
 LOGOUT_REDIRECT_URL = "https://get.gov/"
@@ -893,7 +922,6 @@ ALLOWED_HOSTS = [
     "getgov-staging.app.cloud.gov",
     "getgov-development.app.cloud.gov",
     "getgov-tjh.app.cloud.gov",
-    "getgov-cp.app.cloud.gov",
     "getgov-amt.app.cloud.gov",
     "getgov-sm.app.cloud.gov",
     "getgov-ab.app.cloud.gov",
@@ -1022,7 +1050,9 @@ if DEBUG and not RUNNING_TESTS:
     ]
 
     # allow dev laptop and docker-compose network to connect
-    ALLOWED_HOSTS += ("localhost", "app")
+    # `getgov-test` is the alias the playwright service uses for `app`
+    # (avoids Chrome's `.app` HSTS rule). See docker-compose.yml.
+    ALLOWED_HOSTS += ("localhost", "app", "getgov-test")
     SECURE_SSL_REDIRECT = False
     SECURE_HSTS_PRELOAD = False
 

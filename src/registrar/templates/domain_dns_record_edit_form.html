@@ -12,6 +12,7 @@
                 novalidate
                 hx-post="{% url 'domain-dns-records' domain.pk %}"
                 hx-target="#dnsrecord-edit-form-{{ dns_record.id }}"
+                hx-sync="this:drop"
                 {% if oob_swap %}hx-swap-oob="outerHTML"{% endif %}
             >
                 <h3 class="margin-top-0">Edit record</h3>

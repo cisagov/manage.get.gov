@@ -21,6 +21,8 @@ from registrar.models import (
     FederalAgency,
     Portfolio,
     UserPortfolioPermission,
+    FederalTribe,
+    StateTribe,
 )
 from registrar.views.domain_request import DomainRequestWizard, Step
 
@@ -28,8 +30,12 @@ from .common import less_console_noise
 from .test_views import TestWithUser
 from registrar.models.utility.portfolio_helper import UserPortfolioRoleChoices, UserPortfolioPermissionChoices
 import logging
+from waffle.testutils import override_flag
 
 logger = logging.getLogger(__name__)
+
+# Tribes that have an associated Portfolio are labelled with this prefix
+DELTA = "\u0394"
 
 
 class DomainRequestTests(TestWithUser, WebTest):
@@ -44,6 +50,34 @@ class DomainRequestTests(TestWithUser, WebTest):
         self.federal_agency, _ = FederalAgency.objects.get_or_create(agency="General Services Administration")
         self.app.set_user(self.user.username)
         self.TITLES = DomainRequestWizard.REGULAR_TITLES
+
+    def _blocked_tribal_request(self, state=False):
+        """A Tribal domain request for a Tribe already has a Portfolio"""
+        domain_request = completed_domain_request(
+            user=self.user,
+            organization_type=DomainRequest.OrganizationChoices.TRIBAL,
+        )
+
+        # A request can only point at one tribe, so pick the table
+        if state:
+            tribe = StateTribe.objects.create(tribe_name="State Tribe")
+            Portfolio.objects.create(
+                requester=self.user,
+                organization_type=DomainRequest.OrganizationChoices.TRIBAL,
+                state_tribe=tribe,
+            )
+            domain_request.state_tribe = tribe
+        else:
+            tribe = FederalTribe.objects.create(tribe_full_name="Federal Tribe")
+            Portfolio.objects.create(
+                requester=self.user,
+                organization_type=DomainRequest.OrganizationChoices.TRIBAL,
+                federal_tribe=tribe,
+            )
+            domain_request.federal_tribe = tribe
+
+        domain_request.save()
+        return domain_request
 
     def tearDown(self):
         super().tearDown()
@@ -2278,6 +2312,306 @@ class DomainRequestTests(TestWithUser, WebTest):
         # and the step is on the sidebar list.
         self.assertContains(tribal_government_page, self.TITLES[Step.TRIBAL_GOVERNMENT])
 
+    @override_flag("is_embd_tribal", active=True)
+    @less_console_noise_decorator
+    def test_dr_tribal_government_page_screenreader_delta(self):
+        """
+        Verifies that screen reader reads out the delta
+        """
+        domain_request = completed_domain_request(
+            user=self.user,
+            organization_type=DomainRequest.OrganizationChoices.TRIBAL,
+        )
+        page = self.app.get(
+            reverse("domain-request:tribal_government", kwargs={"domain_request_pk": domain_request.pk})
+        )
+
+        self.assertContains(page, "usa-sr-only")
+        self.assertContains(page, "greek letter delta")
+
+    @override_flag("is_embd_tribal", active=True)
+    @less_console_noise_decorator
+    def test_tribal_government_accordion_display(self):
+        """
+        Tests that the accordion works and has the right text
+        """
+        domain_request = completed_domain_request(
+            user=self.user,
+            organization_type=DomainRequest.OrganizationChoices.TRIBAL,
+        )
+        page = self.app.get(
+            reverse("domain-request:tribal_government", kwargs={"domain_request_pk": domain_request.pk})
+        )
+
+        self.assertContains(page, "Why can't I submit a request for some organizations?")
+        self.assertContains(
+            page, "Requests for some organizations are limited because they already have a .gov domain."
+        )
+
+    @override_flag("is_embd_tribal", active=True)
+    @less_console_noise_decorator
+    def test_tribal_government_tribe_w_portfolio_delta_and_warning(self):
+        """
+        * A tribe that alr has a Portfolio (designated with a greek delta) triggers a warning
+        * Test to make sure that warning displays when there is a delta'd tribe selected
+        """
+        tribe = FederalTribe.objects.create(tribe_full_name="Mmmmm Nation")
+        Portfolio.objects.create(
+            requester=self.user,
+            organization_type=DomainRequest.OrganizationChoices.TRIBAL,
+            federal_tribe=tribe,
+        )
+
+        domain_request = completed_domain_request(
+            user=self.user,
+            organization_type=DomainRequest.OrganizationChoices.TRIBAL,
+        )
+        page = self.app.get(
+            reverse("domain-request:tribal_government", kwargs={"domain_request_pk": domain_request.pk})
+        )
+
+        self.assertContains(page, f"{DELTA} Mmmmm Nation")
+        self.assertContains(page, "Requests for this organization aren't accepted through this form.")
+
+    @override_flag("is_embd_tribal", active=True)
+    @less_console_noise_decorator
+    def test_tribal_government_warning_always_hidden_unless_delta_portfolio(self):
+        """
+        A tribe that alr has a Portfolio (designated with a greek delta) triggers a warning
+        Test to make sure that warning does NOT display when there is a non delta tribe is selected
+        """
+        tribe = FederalTribe.objects.create(tribe_full_name="Mmmmm Nation")
+        Portfolio.objects.create(
+            requester=self.user,
+            organization_type=DomainRequest.OrganizationChoices.TRIBAL,
+            federal_tribe=tribe,
+        )
+
+        domain_request = completed_domain_request(
+            user=self.user,
+            organization_type=DomainRequest.OrganizationChoices.TRIBAL,
+        )
+        page = self.app.get(
+            reverse("domain-request:tribal_government", kwargs={"domain_request_pk": domain_request.pk})
+        )
+
+        # Even with a delta tribe in the list, the banner loads hidden
+        self.assertRegex(
+            page.text,
+            r'id="tribe-portfolio-warning"[^>]*class="[^"]*display-none',
+        )
+
+    @override_flag("is_embd_tribal", active=True)
+    @less_console_noise_decorator
+    def test_tribal_government_page_display_dropdown(self):
+        """
+        FLAG ON: Making sure dropdown and all renders
+        """
+        domain_request = completed_domain_request(
+            user=self.user,
+            organization_type=DomainRequest.OrganizationChoices.TRIBAL,
+        )
+        page = self.app.get(
+            reverse("domain-request:tribal_government", kwargs={"domain_request_pk": domain_request.pk})
+        )
+
+        self.assertContains(page, 'id="tribe-select-wrapper"')
+        self.assertContains(page, 'id="federal-tribe-field"')
+        self.assertContains(page, 'id="state-tribe-field"')
+
+    @override_flag("is_embd_tribal", active=False)
+    @less_console_noise_decorator
+    def test_tribal_government_page_flag_off_keeps_the_old_page(self):
+        """
+        FLAG OFF: Making sure legacy displays render
+        """
+        domain_request = completed_domain_request(
+            user=self.user,
+            organization_type=DomainRequest.OrganizationChoices.TRIBAL,
+        )
+        page = self.app.get(
+            reverse("domain-request:tribal_government", kwargs={"domain_request_pk": domain_request.pk})
+        )
+
+        self.assertContains(page, "What is the name of the tribe you represent?")
+        self.assertNotContains(page, 'id="tribe-select-wrapper"')
+        self.assertNotContains(page, 'id="tribe-portfolio-warning"')
+
+    @override_flag("is_embd_tribal", active=True)
+    @less_console_noise_decorator
+    def test_save_and_continue_stops_when_the_tribe_has_a_portfolio(self):
+        """
+        * A Tribe that already has a Portfolio and ends the request
+        * Save and continue goes to the limited page instead of the next step
+        """
+        for label, is_state, checkbox, field in [
+            ("federal", False, "federally_recognized_tribe", "federal_tribe"),
+            ("state", True, "state_recognized_tribe", "state_tribe"),
+        ]:
+            with self.subTest(tribe=label):
+                domain_request = self._blocked_tribal_request(state=is_state)
+                tribe = domain_request.state_tribe if is_state else domain_request.federal_tribe
+
+                page = self.app.get(
+                    reverse("domain-request:tribal_government", kwargs={"domain_request_pk": domain_request.pk})
+                )
+                form = page.forms[0]
+                form[f"tribal_government-{checkbox}"] = True
+                form[f"tribal_government-{field}"] = tribe.pk
+                result = form.submit("submit_button", value="next")
+
+        self.assertIn("/tribal_government/limited/", result.headers["Location"])
+
+    @override_flag("is_embd_tribal", active=True)
+    @less_console_noise_decorator
+    def test_save_and_continue_moves_on_when_the_tribe_is_not_in_portfolio(self):
+        """A Tribe with no Portfolio carries on through the form as normal"""
+        tribe = FederalTribe.objects.create(tribe_full_name="Mmmmm Nation")
+        domain_request = completed_domain_request(
+            user=self.user,
+            organization_type=DomainRequest.OrganizationChoices.TRIBAL,
+        )
+
+        page = self.app.get(
+            reverse("domain-request:tribal_government", kwargs={"domain_request_pk": domain_request.pk})
+        )
+        form = page.forms[0]
+        form["tribal_government-federally_recognized_tribe"] = True
+        form["tribal_government-federal_tribe"] = tribe.pk
+        result = form.submit("submit_button", value="next")
+
+        self.assertNotIn("/tribal_government", result.headers["Location"])
+
+    @override_flag("is_embd_tribal", active=True)
+    @less_console_noise_decorator
+    def test_going_back_still_works_when_tribe_has_a_portfolio(self):
+        """
+        * When "Save and continue" is clicked we make sure we can go backwards
+        """
+        tribe = FederalTribe.objects.create(tribe_full_name="Mmmmm Nation")
+        Portfolio.objects.create(
+            requester=self.user,
+            organization_type=DomainRequest.OrganizationChoices.TRIBAL,
+            federal_tribe=tribe,
+        )
+        domain_request = completed_domain_request(
+            user=self.user,
+            organization_type=DomainRequest.OrganizationChoices.TRIBAL,
+        )
+
+        page = self.app.get(
+            reverse("domain-request:tribal_government", kwargs={"domain_request_pk": domain_request.pk})
+        )
+        form = page.forms[0]
+        form["tribal_government-federally_recognized_tribe"] = True
+        form["tribal_government-federal_tribe"] = tribe.pk
+        result = form.submit("submit_button", value="back")
+
+        self.assertIn("/organization_type", result.headers["Location"])
+
+    @override_flag("is_embd_tribal", active=True)
+    @less_console_noise_decorator
+    def test_tribal_limited_page(self):
+        """
+        The condition page
+        * Has Tribe name that is blocked
+        * Make sure has the right conditional page wording
+        * Back and Exit buttons/ability
+        * Sidebar stops after Tribal government
+        """
+        for label, is_state, tribe_name in [
+            ("federal", False, "Federal Tribe"),
+            ("state", True, "State Tribe"),
+        ]:
+            with self.subTest(tribe=label):
+                domain_request = self._blocked_tribal_request(state=is_state)
+
+                page = self.app.get(
+                    reverse(
+                        "domain-request:tribal_government_limited",
+                        kwargs={"domain_request_pk": domain_request.pk},
+                    )
+                )
+
+                self.assertEqual(page.status_code, 200)
+                self.assertContains(page, tribe_name)
+                self.assertContains(page, "are limited because they already have a .gov domain")
+                self.assertContains(page, "Exit request form")
+
+                # Sidebar shows the two steps they got through, and none after
+                self.assertContains(page, "Type of organization")
+                self.assertContains(page, "Tribal government")
+                self.assertNotContains(page, "Senior official")
+                self.assertNotContains(page, "Review and submit your domain request")
+
+    @override_flag("is_embd_tribal", active=False)
+    @less_console_noise_decorator
+    def test_tribal_limited_page_not_reachable_w_flag_off(self):
+        """
+        * Flag is off
+        * Without the dropdown there are no tribe links
+        * Can't access the limited tribal conditional page
+        """
+        domain_request = self._blocked_tribal_request()
+
+        self.app.get(
+            reverse(
+                "domain-request:tribal_government_limited",
+                kwargs={"domain_request_pk": domain_request.pk},
+            ),
+            status=404,
+        )
+
+    @override_flag("is_embd_tribal", active=True)
+    @less_console_noise_decorator
+    def test_blocked_tribe_cant_directly_open_later_steps(self):
+        """
+        * Tribe already has a Portfolio
+        * If user types a later steps url we block them from accessing later steps
+        """
+        domain_request = self._blocked_tribal_request()
+
+        result = self.app.get(
+            reverse("domain-request:senior_official", kwargs={"domain_request_pk": domain_request.pk})
+        )
+
+        self.assertEqual(result.status_code, 302)
+        self.assertIn("/tribal_government/limited/", result.headers["Location"])
+
+    @override_flag("is_embd_tribal", active=True)
+    @less_console_noise_decorator
+    def test_blocked_tribe_can_still_open_tribal_step(self):
+        """
+        * Tribe already has a Portfolio
+        * User able to still go back to Tribal page to dropdown to pick another Tribe
+        """
+        domain_request = self._blocked_tribal_request()
+
+        page = self.app.get(
+            reverse("domain-request:tribal_government", kwargs={"domain_request_pk": domain_request.pk})
+        )
+
+        self.assertEqual(page.status_code, 200)
+
+    @override_flag("is_embd_tribal", active=True)
+    @less_console_noise_decorator
+    def test_tribe_without_a_portfolio_can_open_later_steps(self):
+        """
+        * Tribe does NOT have a Portfolio
+        * Can go through rest of the form as normal
+        """
+        tribe = FederalTribe.objects.create(tribe_full_name="Meoward Tribe")
+        domain_request = completed_domain_request(
+            user=self.user,
+            organization_type=DomainRequest.OrganizationChoices.TRIBAL,
+        )
+        domain_request.federal_tribe = tribe
+        domain_request.save()
+
+        page = self.app.get(reverse("domain-request:senior_official", kwargs={"domain_request_pk": domain_request.pk}))
+
+        self.assertEqual(page.status_code, 200)
+
     @less_console_noise_decorator
     def test_domain_request_so_dynamic_text(self):
         intro_page = self.app.get(reverse("domain-request:start"))
@@ -2332,7 +2666,7 @@ class DomainRequestTests(TestWithUser, WebTest):
         # ---- SO CONTACT PAGE  ----
         self.app.set_cookie(settings.SESSION_COOKIE_NAME, session_id)
         so_page = about_your_org_result.follow()
-        self.assertContains(so_page, "Interstate organizations")
+        self.assertContains(so_page, "interstate organizations")
 
         # Go back to organization type page and change type
         self.app.set_cookie(settings.SESSION_COOKIE_NAME, session_id)
@@ -2359,7 +2693,7 @@ class DomainRequestTests(TestWithUser, WebTest):
         # Navigate back to the so page
         self.app.set_cookie(settings.SESSION_COOKIE_NAME, session_id)
         so_page = org_contact_result.follow()
-        self.assertContains(so_page, "Domain requests from cities")
+        self.assertContains(so_page, 'For <span class="text-bold">cities</span>, this might include:')
 
     @less_console_noise_decorator
     def test_domain_request_dotgov_domain_dynamic_text(self):
@@ -3439,6 +3773,8 @@ class TestDomainRequestWizard(TestWithUser, WebTest):
         self.assertIsNone(domain_request.tribe_name)
         self.assertIsNone(domain_request.federally_recognized_tribe)
         self.assertIsNone(domain_request.state_recognized_tribe)
+        self.assertIsNone(domain_request.state_tribe)
+        self.assertIsNone(domain_request.federal_tribe)
 
         # Clean up
         domain_request.delete()

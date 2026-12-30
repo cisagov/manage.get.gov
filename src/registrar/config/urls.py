@@ -28,6 +28,7 @@ from registrar.views.domain_requests_json import get_domain_requests_json
 from registrar.views.domains_json import get_domains_json
 from registrar.views.utility.api_views import (
     get_senior_official_from_federal_agency_json,
+    get_tribe_details_json,
     get_portfolio_json,
     get_suborganization_list_json,
     get_federal_and_portfolio_types_from_federal_agency_json,
@@ -71,6 +72,13 @@ for step, view in [
 ]:
     domain_request_urls.append(path(f"<int:domain_request_pk>/{step}/", view.as_view(), name=step))
 
+domain_request_urls.append(
+    path(
+        "<int:domain_request_pk>/tribal_government/limited/",
+        views.TribalGovernmentLimited.as_view(),
+        name="tribal_government_limited",
+    )
+)
 
 urlpatterns = [
     path("", views.index, name="home"),
@@ -224,6 +232,11 @@ urlpatterns = [
         "admin/api/get-senior-official-from-federal-agency-json/",
         get_senior_official_from_federal_agency_json,
         name="get-senior-official-from-federal-agency-json",
+    ),
+    path(
+        "admin/api/get-tribe-details-json/",
+        get_tribe_details_json,
+        name="get-tribe-details-json",
     ),
     path(
         "admin/api/get-portfolio-json/",
@@ -432,4 +445,13 @@ if settings.DEBUG and "debug_toolbar" in settings.INSTALLED_APPS and not setting
 
     urlpatterns += [
         path("__debug__/", include(debug_toolbar.urls)),
+    ]
+
+# Dev-only Playwright seed/purge endpoints; never in prod.
+if settings.PLAYWRIGHT_SEED_ENABLED:
+    from registrar.views.dev_playwright import playwright_purge, playwright_seed
+
+    urlpatterns += [
+        path("api/v1/dev/playwright-seed", playwright_seed, name="dev-playwright-seed"),
+        path("api/v1/dev/playwright-purge", playwright_purge, name="dev-playwright-purge"),
     ]
