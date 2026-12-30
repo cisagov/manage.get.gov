@@ -122,6 +122,7 @@ jobs:
       DJANGO_SETTINGS_MODULE: registrar.config.settings
       DATABASE_URL: postgres://user:feedabee@db/app
       REGISTRY_CL_ID: nothing
+      REGISTRY_HOSTNAME: localhost
       REGISTRY_PASSWORD: nothing
 
     steps:
