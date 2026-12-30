@@ -9,6 +9,7 @@ from registrar.models import (
     UserPortfolioPermission,
     DomainInvitation,
     PortfolioInvitation,
+    User,
 )
 
 from registrar.models.utility.portfolio_helper import UserPortfolioRoleChoices
@@ -27,6 +28,8 @@ class TestInvitationExpirationCleanup(TestCase):
     def setUp(self):
         super().setUp()
         self.user_one = create_user(username="testuserone", email="testuserone@example.gov")
+        self.user_two = create_user(username="testusertwo", email="testusertwo@example.gov")
+        self.user_three = create_user(username="testuserthree", email="testusethree@example.gov")
         self.domain_one = Domain.objects.create(name="example.gov")
 
         self.portfolio_one = Portfolio.objects.create(
@@ -40,6 +43,7 @@ class TestInvitationExpirationCleanup(TestCase):
             domain=self.domain_one,
             status=UserDomainRole.Status.INVITED,
             expire_at=timezone.localdate() - timedelta(days=30),
+            user=self.user_one,
         )
 
         self.domain_invitation_two = UserDomainRole.objects.create(
@@ -47,12 +51,14 @@ class TestInvitationExpirationCleanup(TestCase):
             domain=self.domain_one,
             status=UserDomainRole.Status.INVITED,
             expire_at=timezone.localdate(),
+            user=self.user_two,
         )
 
         self.domain_invitation_three = UserDomainRole.objects.create(
             email="invite_three@testdomain.com",
             domain=self.domain_one,
             status=UserDomainRole.Status.INVITED,
+            user=self.user_three,
         )
 
         self.portfolio_invitation_one = UserPortfolioPermission.objects.create(
@@ -61,6 +67,7 @@ class TestInvitationExpirationCleanup(TestCase):
             roles=[UserPortfolioRoleChoices.ORGANIZATION_MEMBER],
             status=UserPortfolioPermission.Status.INVITED,
             expire_at=timezone.localdate() - timedelta(days=30),
+            user=self.user_one,
         )
 
         self.portfolio_invitation_two = UserPortfolioPermission.objects.create(
@@ -69,6 +76,7 @@ class TestInvitationExpirationCleanup(TestCase):
             roles=[UserPortfolioRoleChoices.ORGANIZATION_MEMBER],
             status=UserPortfolioPermission.Status.INVITED,
             expire_at=timezone.localdate(),
+            user=self.user_two,
         )
 
         self.portfolio_invitation_three = UserPortfolioPermission.objects.create(
@@ -76,6 +84,7 @@ class TestInvitationExpirationCleanup(TestCase):
             portfolio=self.portfolio_one,
             roles=[UserPortfolioRoleChoices.ORGANIZATION_MEMBER],
             status=UserPortfolioPermission.Status.INVITED,
+            user=self.user_three,
         )
 
         self.legacy_domain_invitation_one = DomainInvitation.objects.create(

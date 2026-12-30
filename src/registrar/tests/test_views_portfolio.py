@@ -2257,7 +2257,7 @@ class TestPortfolioInvitedMemberDeleteView(WebTest):
         self, send_invited_member_removal, mock_send_removal_emails
     ):
         """Success state w/ deleting invited member on Manage Members page should redirect back to Members Table"""
-
+        user = User.get_default_user()
         # I'm a user
         UserPortfolioPermission.objects.get_or_create(
             user=self.user,
@@ -2267,6 +2267,7 @@ class TestPortfolioInvitedMemberDeleteView(WebTest):
                 UserPortfolioPermissionChoices.VIEW_MEMBERS,
                 UserPortfolioPermissionChoices.EDIT_MEMBERS,
             ],
+            user=user,
         )
 
         # Invite a member under same portfolio
