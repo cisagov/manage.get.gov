@@ -117,6 +117,7 @@ jobs:
     name: Python Coverage
     runs-on: ubuntu-latest
     env:
+      DJANGO_BASE_URL: http://localhost:8080
       DJANGO_SETTINGS_MODULE: registrar.config.settings
       DATABASE_URL: postgres://user:feedabee@db/app
 
