@@ -346,7 +346,7 @@ class User(AbstractUser):
         elif VerifiedByStaff.objects.filter(email__iexact=email).exists():
             # New users flagged by Staff to bypass ial2
             verification_type = cls.VerificationTypeChoices.VERIFIED_BY_STAFF
-        elif DomainInvitation.objects.filter(email__iexact=email, status=invitation_status).exists() or UserDomainRole.objects.filter(email_iexact=email, status=UserDomainRole.Status.INVITED):
+        elif DomainInvitation.objects.filter(email__iexact=email, status=invitation_status).exists() or UserDomainRole.objects.filter(email__iexact=email, status=UserDomainRole.Status.INVITED).exists():
             # A new incoming user who is being invited to be a domain manager (that is,
             # their email address is in DomainInvitation for an invitation that is not yet "retrieved").
             verification_type = cls.VerificationTypeChoices.INVITED
