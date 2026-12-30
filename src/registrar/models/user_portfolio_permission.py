@@ -34,8 +34,8 @@ class UserPortfolioPermission(TimeStampedModel):
         constraints = [
             # a user can be null only if the invitation is in INVITED status
             models.CheckConstraint(
-                check=Q(status='INVITED') | Q(user__isnull=False),
-                name='user_portfolio_permission_user_id_null_condition_by_status',
+                condition=Q(status="INVITED") | Q(user__isnull=False),
+                name="user_portfolio_permission_user_id_null_condition_by_status",
             )
         ]
 

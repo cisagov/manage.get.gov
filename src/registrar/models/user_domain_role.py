@@ -19,9 +19,9 @@ class UserDomainRole(TimeStampedModel):
             models.UniqueConstraint(fields=["user", "domain"], name="unique_user_domain_role"),
             # a user can be null only if the invitation is in INVITED status
             models.CheckConstraint(
-                check=Q(status='INVITED') | Q(user__isnull=False),
-                name='user_domain_role_user_id_null_condition_by_status',
-            )
+                condition=Q(status="INVITED") | Q(user__isnull=False),
+                name="user_domain_role_user_id_null_condition_by_status",
+            ),
         ]
 
     class Roles(models.TextChoices):
