@@ -113,6 +113,51 @@ jobs:
             exit 1
           fi
 
+  python-coverage:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      DJANGO_BASE_URL: http://localhost:8080
+      DJANGO_SECRET_KEY: ci-test-only-not-a-real-secret-key
+      DJANGO_SETTINGS_MODULE: registrar.config.settings
+      DATABASE_URL: postgres://user:feedabee@localhost:5432/app
+      REGISTRY_CL_ID: nothing
+      REGISTRY_HOSTNAME: localhost
+      REGISTRY_PASSWORD: nothing
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.CHECKOUT_REF }}
+
+      - name: Run Django tests with coverage
+        working-directory: ./src
+        run: |
+          docker rm -f coverage-run >/dev/null 2>&1 || true
+          docker compose run --name coverage-run app sh -lc "
+            python -m pip install --no-deps coverage==7.18.1 &&
+            python -m coverage erase &&
+            python -m coverage run manage.py test &&
+            python -m coverage combine &&
+            python -m coverage report | tail -n 20
+          "
+          docker cp coverage-run:/app/.coverage ./.coverage
+          docker rm -f coverage-run
+
+      - name: Move coverage.json to repo root
+        run: |
+          if [ -f src/coverage.json ]; then
+            mv src/coverage.json coverage.json
+          fi
+
+      - name: Post coverage comment
+        uses: py-cov-action/python-coverage-comment-action@5d8df5979747514c914e1c5a12335a7cf9a2745f # v4.1
+        with:
+          GITHUB_TOKEN: ${{ github.token }}
+          COVERAGE_PATH: src
+
   python-test:
     runs-on: ubuntu-latest
     steps:

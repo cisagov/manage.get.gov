@@ -1,5 +1,23 @@
 [tool.black]
 line-length=120
 
+[tool.coverage.run]
+source = ["."]
+relative_files = true
+branch = true
+parallel = true
+omit = [
+    "*/migrations/*",
+    "*/tests/*",
+    "manage.py",
+    "*/wsgi.py",
+    "*/asgi.py",
+]
+
 [tool.mypy]
 ignore_missing_imports = true
+
+[tool.coverage.report]
+show_missing = true
+skip_empty = true
+
