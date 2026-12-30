@@ -136,12 +136,16 @@ jobs:
       - name: Run Django tests with coverage
         working-directory: ./src
         run: |
-          docker compose run --rm app sh -lc "
+          docker rm -f coverage-run >/dev/null 2>&1 || true
+          docker compose run --name coverage-run app sh -lc "
+            printf '[run]\nrelative_files = true\nsource = .\n' > /tmp/coveragerc &&
             python -m pip install --no-deps coverage==7.18.1 &&
             python -m coverage erase &&
-            python -m coverage run --source='.' manage.py test &&
-            python -m coverage report
+            python -m coverage run --rcfile=/tmp/coveragerc manage.py test &&
+            python -m coverage report --rcfile=/tmp/coveragerc
           "
+          docker cp coverage-run:.coverage ./.coverage
+          docker rm -f coverage-run
 
       - name: Move coverage.json to repo root
         run: |
