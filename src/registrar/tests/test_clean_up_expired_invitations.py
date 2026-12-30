@@ -9,7 +9,6 @@ from registrar.models import (
     UserPortfolioPermission,
     DomainInvitation,
     PortfolioInvitation,
-    User,
 )
 
 from registrar.models.utility.portfolio_helper import UserPortfolioRoleChoices

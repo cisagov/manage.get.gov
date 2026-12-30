@@ -393,7 +393,7 @@ class TestInvitationService(TestCase):
             role=UserDomainRole.Roles.MANAGER,
             status=UserDomainRole.Status.INVITED,
             invited_by=self.requestor,
-            user=user
+            user=user,
         )
 
         result = cancel_domain_invitation(email, self.domain)
@@ -412,7 +412,7 @@ class TestInvitationService(TestCase):
             roles=[UserPortfolioRoleChoices.ORGANIZATION_MEMBER],
             status=UserPortfolioPermission.Status.INVITED,
             invited_by=self.requestor,
-            user=user
+            user=user,
         )
 
         result = cancel_portfolio_invitation(email, self.portfolio)
@@ -431,7 +431,7 @@ class TestInvitationService(TestCase):
             role=UserDomainRole.Roles.MANAGER,
             status=UserDomainRole.Status.REJECTED,
             invited_by=self.requestor,
-            user=user
+            user=user,
         )
 
         result = reactivate_domain_invitation(email, self.domain)

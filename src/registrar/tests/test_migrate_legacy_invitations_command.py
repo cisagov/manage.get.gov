@@ -15,7 +15,7 @@ from registrar.models import (
     PortfolioInvitation,
     UserDomainRole,
     UserPortfolioPermission,
-    User
+    User,
 )
 from registrar.models.utility.portfolio_helper import UserPortfolioPermissionChoices, UserPortfolioRoleChoices
 from registrar.services.invitation_service import accept_domain_invitation, accept_portfolio_invitation
@@ -154,13 +154,13 @@ class TestMigrateLegacyInvitationsCommand(TestCase):
             email=self.domain_invitation.email,
             role=UserDomainRole.Roles.MANAGER,
             status=UserDomainRole.Status.REJECTED,
-            user=user
+            user=user,
         )
         UserPortfolioPermission.objects.create(
             portfolio=self.portfolio,
             email=self.portfolio_invitation.email,
             status=UserPortfolioPermission.Status.EXPIRED,
-            user=user
+            user=user,
         )
 
         with less_console_noise():
