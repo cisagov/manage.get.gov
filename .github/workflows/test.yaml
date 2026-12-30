@@ -140,8 +140,7 @@ jobs:
             python -m pip install --no-deps coverage==7.18.1 &&
             python -m coverage erase &&
             python -m coverage run --source='.' manage.py test &&
-            python -m coverage report &&
-            python -m coverage json
+            python -m coverage report
           "
 
       - name: Move coverage.json to repo root
@@ -154,6 +153,7 @@ jobs:
         uses: py-cov-action/python-coverage-comment-action@v4.1
         with:
           GITHUB_TOKEN: ${{ github.token }}
+          COVERAGE_PATH: src
 
   python-test:
     runs-on: ubuntu-latest
