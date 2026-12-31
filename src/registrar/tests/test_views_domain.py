@@ -1724,6 +1724,10 @@ class TestDomainManagers(TestDomainOverview):
         with boto3_mocking.clients.handler_for("sesv2", mock_client):
             add_page.form.submit()
 
+        # user was invited, and should have the invited verification type
+        verification_type = User.get_verification_type_from_email(email_address)
+        self.assertEqual(verification_type, User.VerificationTypeChoices.INVITED)
+
         # user was invited, create them
         new_user = User.objects.create(
             username=username, email=email_address, first_name=first_name, last_name=last_name, title=title, phone=phone
