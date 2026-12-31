@@ -1447,10 +1447,8 @@ class MultiFieldSortableChangeList(ChangeList):
                     order_fields = self.get_ordering_field(field_name)
 
                     if isinstance(order_fields, list):
-                        for order_field in order_fields:
-                            if order_field:
-                                ordering.append(pfx + order_field)
-                    else:
+                        ordering.extend(pfx + order_field for order_field in order_fields if order_field)
+                    elif order_fields:
                         ordering.append(pfx + order_fields)
 
                 except (IndexError, ValueError):
@@ -5503,7 +5501,7 @@ class DomainAdmin(ListHeaderAdmin, ImportExportRegistrarModelAdmin):
                 default=Value(None),
                 output_field=DateField(),
             ),
-        )
+        ).alias(_display_created_at=Coalesce("x_registry_created_at", "created_at"))
 
     # Filters
     list_filter = [DnsEnrolledFilter, OrgTypeFilter, FederalTypeFilter, "state"]
@@ -5634,10 +5632,7 @@ class DomainAdmin(ListHeaderAdmin, ImportExportRegistrarModelAdmin):
     def state_territory(self, obj):
         return obj.domain_info.state_territory if obj.domain_info else None
 
-    @admin.display(
-        description=_("Created at"),
-        ordering=Coalesce("x_registry_created_at", "created_at"),
-    )
+    @admin.display(description=_("Created at"), ordering="_display_created_at")
     def created_at_display(self, obj):
         """Registry creation date, falling back to the registrar record date so UNKNOWN domains
         (which have no registry date) still show a date, matching the old created_at column.
