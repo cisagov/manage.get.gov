@@ -4187,6 +4187,90 @@ class TestPortfolioInviteNewMemberView(MockEppLib, WebTest):
             # Check that an email was sent
             self.assertTrue(mock_client.send_email.called)
 
+    @override_flag("multiple_portfolios", active=True)
+    @override_flag("user_portfolio_permission_invitations", active=False)
+    @less_console_noise_decorator
+    @patch("registrar.services.invitation_service.send_portfolio_invitation_email", return_value=True)
+    def test_invite_uses_session_portfolio_when_posted_portfolio_differs(self, mock_send_email):
+        other_portfolio = Portfolio.objects.create(requester=self.view_only_user, organization_name="Other Portfolio")
+        UserPortfolioPermission.objects.create(
+            user=self.user,
+            portfolio=other_portfolio,
+            roles=[UserPortfolioRoleChoices.ORGANIZATION_ADMIN],
+        )
+        self.client.force_login(self.user)
+        session = self.client.session
+        session["portfolio"] = self.portfolio.id
+        session.save()
+
+        response = self.client.post(
+            reverse("new-member"),
+            {
+                "portfolio": other_portfolio.id,
+                "role": UserPortfolioRoleChoices.ORGANIZATION_ADMIN.value,
+                "email": self.new_member_email,
+            },
+        )
+
+        self.assertRedirects(response, reverse("members"), fetch_redirect_response=False)
+        invitations = PortfolioInvitation.objects.filter(email=self.new_member_email)
+        self.assertEqual(invitations.count(), 1)
+        self.assertEqual(invitations.get().portfolio, self.portfolio)
+        mock_send_email.assert_called_once()
+        self.assertEqual(mock_send_email.call_args.kwargs["portfolio"], self.portfolio)
+
+    @less_console_noise_decorator
+    @patch("registrar.views.portfolios.invite_to_portfolio")
+    def test_invite_rejects_posted_portfolio_without_edit_permission(self, mock_invite_to_portfolio):
+        other_portfolio = Portfolio.objects.create(requester=self.view_only_user, organization_name="Other Portfolio")
+        self.assertFalse(self.user.has_edit_members_portfolio_permission(other_portfolio))
+        self.client.force_login(self.user)
+        session = self.client.session
+        session["portfolio"] = self.portfolio.id
+        session.save()
+
+        response = self.client.post(
+            reverse("new-member"),
+            {
+                "portfolio": other_portfolio.id,
+                "role": UserPortfolioRoleChoices.ORGANIZATION_ADMIN.value,
+                "email": self.new_member_email,
+            },
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(PortfolioInvitation.objects.filter(email=self.new_member_email).exists())
+        mock_invite_to_portfolio.assert_not_called()
+
+    @override_flag("multiple_portfolios", active=True)
+    @less_console_noise_decorator
+    @patch("registrar.views.portfolios.invite_to_portfolio")
+    def test_invite_requires_edit_permission_for_session_portfolio(self, mock_invite_to_portfolio):
+        other_portfolio = Portfolio.objects.create(requester=self.view_only_user, organization_name="Other Portfolio")
+        UserPortfolioPermission.objects.create(
+            user=self.user,
+            portfolio=other_portfolio,
+            roles=[UserPortfolioRoleChoices.ORGANIZATION_MEMBER],
+            additional_permissions=[UserPortfolioPermissionChoices.VIEW_MEMBERS],
+        )
+        self.client.force_login(self.user)
+        session = self.client.session
+        session["portfolio"] = other_portfolio.id
+        session.save()
+
+        response = self.client.post(
+            reverse("new-member"),
+            {
+                "portfolio": self.portfolio.id,
+                "role": UserPortfolioRoleChoices.ORGANIZATION_ADMIN.value,
+                "email": self.new_member_email,
+            },
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(PortfolioInvitation.objects.filter(email=self.new_member_email).exists())
+        mock_invite_to_portfolio.assert_not_called()
+
     @less_console_noise_decorator
     @patch("registrar.services.invitation_service.send_portfolio_invitation_email")
     def test_member_invite_for_previously_removed_user(self, mock_send_email):
