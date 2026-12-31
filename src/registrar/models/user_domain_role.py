@@ -1,4 +1,5 @@
 from django.db import models
+from django.db.models import Q
 from django.utils import timezone
 from datetime import timedelta
 from django.core.exceptions import ValidationError
@@ -16,6 +17,11 @@ class UserDomainRole(TimeStampedModel):
             # a user can have only one role on a given domain, that is, there can
             # be only a single row with a certain (user, domain) pair.
             models.UniqueConstraint(fields=["user", "domain"], name="unique_user_domain_role"),
+            # a user can be null only if the invitation is in INVITED status
+            models.CheckConstraint(
+                condition=Q(status="invited") | Q(user__isnull=False),
+                name="user_domain_role_user_id_null_condition_by_status",
+            ),
         ]
 
     class Roles(models.TextChoices):

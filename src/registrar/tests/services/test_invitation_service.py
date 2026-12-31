@@ -386,12 +386,14 @@ class TestInvitationService(TestCase):
     def test_cancel_domain_invitation_updates_status(self):
         """cancel_domain_invitation updates status to REJECTED."""
         email = "invitee@example.com"
+        user = User.get_default_user()
         UserDomainRole.objects.create(
             email=email,
             domain=self.domain,
             role=UserDomainRole.Roles.MANAGER,
             status=UserDomainRole.Status.INVITED,
             invited_by=self.requestor,
+            user=user,
         )
 
         result = cancel_domain_invitation(email, self.domain)
@@ -403,12 +405,14 @@ class TestInvitationService(TestCase):
     def test_cancel_portfolio_invitation_updates_status(self):
         """cancel_portfolio_invitation updates status to REJECTED."""
         email = "invitee@example.com"
+        user = User.get_default_user()
         UserPortfolioPermission.objects.create(
             email=email,
             portfolio=self.portfolio,
             roles=[UserPortfolioRoleChoices.ORGANIZATION_MEMBER],
             status=UserPortfolioPermission.Status.INVITED,
             invited_by=self.requestor,
+            user=user,
         )
 
         result = cancel_portfolio_invitation(email, self.portfolio)
@@ -420,12 +424,14 @@ class TestInvitationService(TestCase):
     def test_reactivate_domain_invitation_updates_status(self):
         """reactivate_domain_invitation updates status to INVITED."""
         email = "invitee@example.com"
+        user = User.get_default_user()
         UserDomainRole.objects.create(
             email=email,
             domain=self.domain,
             role=UserDomainRole.Roles.MANAGER,
             status=UserDomainRole.Status.REJECTED,
             invited_by=self.requestor,
+            user=user,
         )
 
         result = reactivate_domain_invitation(email, self.domain)

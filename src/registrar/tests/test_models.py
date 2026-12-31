@@ -479,11 +479,13 @@ class TestPortfolioInvitations(TestCase):
             requester=self.user, domain=domain_in_portfolio_1, portfolio=self.portfolio
         )
         invite_1, _ = DomainInvitation.objects.get_or_create(email=email_with_no_user, domain=domain_in_portfolio_1)
+        user = User.get_default_user()
         domain_role_invite, _ = UserDomainRole.objects.get_or_create(
             email=email_with_no_user,
             domain=domain_in_portfolio_1,
             role=UserDomainRole.Roles.MANAGER,
             status=UserDomainRole.Status.INVITED,
+            user=user,
         )
 
         domain_in_portfolio_2, _ = Domain.objects.get_or_create(

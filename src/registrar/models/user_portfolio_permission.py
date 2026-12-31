@@ -1,4 +1,5 @@
 from django.db import models
+from django.db.models import Q
 from registrar.models.user_domain_role import UserDomainRole
 from django.core.exceptions import ValidationError
 from registrar.models.utility.portfolio_helper import (
@@ -30,6 +31,13 @@ class UserPortfolioPermission(TimeStampedModel):
 
     class Meta:
         unique_together = ["user", "portfolio"]
+        constraints = [
+            # a user can be null only if the invitation is in INVITED status
+            models.CheckConstraint(
+                condition=Q(status="invited") | Q(user__isnull=False),
+                name="user_portfolio_permission_user_id_null_condition_by_status",
+            )
+        ]
 
     PORTFOLIO_ROLE_PERMISSIONS = {
         UserPortfolioRoleChoices.ORGANIZATION_ADMIN: [

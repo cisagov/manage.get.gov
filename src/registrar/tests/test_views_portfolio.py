@@ -2257,7 +2257,6 @@ class TestPortfolioInvitedMemberDeleteView(WebTest):
         self, send_invited_member_removal, mock_send_removal_emails
     ):
         """Success state w/ deleting invited member on Manage Members page should redirect back to Members Table"""
-
         # I'm a user
         UserPortfolioPermission.objects.get_or_create(
             user=self.user,
@@ -2281,6 +2280,7 @@ class TestPortfolioInvitedMemberDeleteView(WebTest):
             portfolio=self.portfolio,
             status=UserPortfolioPermission.Status.INVITED,
             roles=[UserPortfolioRoleChoices.ORGANIZATION_MEMBER],
+            user=User.get_default_user(),
         )
 
         # Invited member removal email sent successfully
